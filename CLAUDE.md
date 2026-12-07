@@ -47,10 +47,18 @@ Subjects: Biology and Chemistry (O Level, A Level), Physics (O Level),
 Science (All Levels 1–O), Biochemistry (University), Molecular Biology
 (University).
 
-Pages: home, subjects list and detail (public), register, login, student
-dashboard (schedule and weekly cost), book or edit a weekly class, book, edit
-or cancel the trial lesson, and a read-only account page. No profile editing,
+Pages: home, subjects list and detail (public), reviews (public), register,
+login, student dashboard (schedule, weekly cost and the student's own
+review), book or edit a weekly class, book, edit or cancel the trial lesson,
+write or edit a review, and a read-only account page. No profile editing,
 password reset or password change.
+
+Reviews: each student can write one review of the Science Nest service as a
+whole (not a subject or a class), a 1–5 star rating and a comment, and can
+edit or delete it. A review is public only after the tutor approves it in the
+Django admin, and an edit hides it again until it's re-approved. Approved
+reviews are shown on the home page (latest few) and on a public `/reviews`
+page (all of them). See Architecture › Reviews.
 
 Booking buttons on public pages (subject detail, home) are shown to everyone,
 guests and students alike, with the same links: "Book a free trial" →
@@ -140,10 +148,33 @@ Django REST Framework + MySQL, auth via Djoser + SimpleJWT.
   and each exact trial starts_at.
 - When editing, keep the booking's own slot selectable.
 
-**Access rules:** `/classes/`, `/trial-lessons/`, `/schedule/` and
-`/availability/` return 401 without a token, and 403 for a logged-in user with
-no Student profile (admin accounts). Show those users a friendly message, not
-an error (see Architecture › Student access guard).
+**Reviews:** `GET /reviews/` (public), `POST /reviews/` (student),
+`GET`/`PUT`/`PATCH`/`DELETE /reviews/me/` (student)
+- A review of the whole service, not of a subject or class. Any student can
+  write one, booked or not.
+- Send: rating (whole number 1–5), comment (plain text, required, at most
+  1000 characters after trimming; surrounding whitespace is trimmed, so a
+  whitespace-only comment is a 400 on `comment`; line breaks are kept).
+- One per student. A second `POST` → 400
+  `{"non_field_errors": ["You have already written a review."]}`.
+- `GET /reviews/` (no token needed): approved reviews only, newest first, as
+  `id`, rating, comment, `reviewer_name` ("Ali K.": first name + last
+  initial, "Student" with no first name) and `created_at` (ISO 8601 UTC).
+  No pagination, no average rating, no count, no `GET /reviews/{id}/`. The
+  student's own unapproved review never appears in it.
+- `/reviews/me/`: the student's own review, approved or not, as `id`,
+  rating, comment, `approved` (read-only), `created_at`, `updated_at`. Every
+  method is 404 while they have none (`PUT` never creates). `DELETE` → 204,
+  after which they can `POST` again.
+- New reviews start unapproved. A `PUT`/`PATCH` that changes rating or
+  comment sets `approved` back to false; one that changes nothing keeps it.
+  Approval happens only in the Django admin.
+
+**Access rules:** `/classes/`, `/trial-lessons/`, `/schedule/`,
+`/availability/`, `POST /reviews/` and `/reviews/me/` return 401 without a
+token, and 403 for a logged-in user with no Student profile (admin accounts).
+Show those users a friendly message, not an error (see Architecture › Student
+access guard). `GET /reviews/` is public.
 
 ## Design
 
@@ -209,6 +240,20 @@ image, see Images). Never behind forms, pickers or the schedule.
 - Trial lesson: one-time, so never inside the weekly grid or styled like a
   repeating block. Show it as its own eosin-accented "Free trial" card above
   the grid, with its full local date and time (weekday, date, hour).
+
+**Reviews** (never colour alone):
+- Star rating: five lucide `Star` icons, filled primary for the rating and
+  outline muted-foreground for the rest, always with text for screen readers
+  ("4 out of 5 stars"); in the form, a visible "4 of 5" beside the stars.
+- Public review card: surface + border, 16px radius, stars, the comment as
+  plain text (`whitespace-pre-line`, prose width), then `reviewer_name` and
+  the month and year in muted-foreground. No quote-mark decoration, avatars
+  or initials circles (no faces, per Images).
+- The student's own review status, a full-radius badge with an icon:
+  "Waiting for approval" (secondary tint, clock icon) or "Published"
+  (success fill, check icon). Never warning: nothing is wrong.
+- The own review card on the dashboard has the eosin left rule ("yours"),
+  like the Free trial card, not a primary block.
 
 ### Images
 
@@ -312,6 +357,8 @@ Browser code never calls Django directly (it has no token). It calls `app/api/st
 | `/api/student/schedule`, `/api/student/availability` | GET |
 | `/api/student/classes`, `/api/student/trial-lessons` | GET, POST |
 | `/api/student/classes/{id}`, `/api/student/trial-lessons/{id}` | GET, PATCH, DELETE (edits use PATCH only) |
+| `/api/student/reviews` | POST (the public list is read on the server, not through the proxy) |
+| `/api/student/reviews/me` | GET, PATCH, DELETE (edits use PATCH only; `me` is a literal segment, not an id) |
 
 - Any other path → 404, any other method → 405 with a per-path `Allow` header, neither calling the backend.
 - POST, PATCH and DELETE need an `Origin` matching `SITE_URL` (403 otherwise). A body that isn't valid JSON → 400.
@@ -343,7 +390,7 @@ Spec 19. Public pages carry search and share metadata; everything is static.
 - `lib/site-metadata.ts`: the shared constants and
   `publicPageMetadata({ title, description, path, absoluteTitle? })`
   (title, description, canonical, and `openGraph` with title, URL and the
-  share image), used by `/`, `/subjects` and `/subjects/[slug]`.
+  share image), used by `/`, `/subjects`, `/subjects/[slug]` and `/reviews`.
   `subjectDescription()` turns a subject's description into one line of at
   most 160 characters, or generates one from the name and levels when it's
   blank.
@@ -357,9 +404,12 @@ Spec 19. Public pages carry search and share metadata; everything is static.
   Regular are bundled as TTFs in `assets/fonts/` (SIL OFL, licences next to
   them) and read from disk at build time. The lattice reuses
   `LATTICE_PATH`, `VIEW_W` and `VIEW_H` from `components/brand/hex-lattice.tsx`.
-- `app/sitemap.ts`: `/`, `/subjects` and every subject from `getSubjects()`
-  (throws on failure or an empty list, like the pages). `app/robots.ts`:
-  disallows `/api/` and the student routes, and points to the sitemap.
+- `app/sitemap.ts`: `/`, `/subjects`, `/reviews` and every subject from
+  `getSubjects()` (throws on failure or an empty list, like the pages).
+  `app/robots.ts`: disallows `/api/` and the student routes, and points to
+  the sitemap. Robots rules match by prefix, so the student review route is
+  disallowed as `/review/` (trailing slash), never `/review`, which would
+  also block the public `/reviews`.
   `/login` and `/register` aren't disallowed, so crawlers can read their
   `robots: { index: false, follow: true }`.
 - Not-found pages get `noindex` from Next automatically. The proxy also
@@ -502,6 +552,89 @@ Spec 31. A trial lesson is locked when `completed` or `starts_at` is at or befor
 - 403 from DELETE (`CancelTrialDialog`): the notice replaces the red alert, the confirm button and the description go, "Keep trial lesson" becomes "Close" and takes focus. `scheduleQueryKey` is refetched now and `trialLessonQueryKey(id)` invalidated with `refetchType: "none"`.
 - 403 from PATCH: `TrialLessonForm` calls `onLocked` (editing only) instead of `applyServerErrors()`, refetches `trialLessonQueryKey(id)` and invalidates `scheduleQueryKey` with `refetchType: "none"`. `LoadedTrial` then shows `TrialLocked` with `refused`: the notice replaces the panel's line and the heading (`SubjectsPanel`'s `headingRef`) takes focus. `refused` is cleared in a `useLayoutEffect` cleanup, so a page shown again from `<Activity>` follows the refreshed lesson.
 
+### Reviews
+
+Specs 32–36. The Backend API › Reviews contract, on two surfaces: the public
+list (static, server-rendered) and the student's own review (browser, through
+the student API proxy).
+
+**Public list** (specs 32–33):
+- `lib/reviews.ts` (server-only): `getReviews()` is the one way to read
+  `GET /reviews/`, with the `PublicReview` type and a Zod check. Built like
+  `getSubjects()`: `"use cache"` + `cacheLife("hours")`, public mode, throws
+  "Couldn't fetch reviews from API_BASE_URL. Is the backend running?" (the
+  `ApiError` as `cause`) on any failure, never returns an error value. An
+  approved review can take up to the cache life to appear; that's accepted.
+- An empty list is valid (no reviews approved yet), unlike subjects: it
+  never fails the build.
+- Callers catch failures with a `catchError` boundary, never `try/catch`
+  (same reasons as Subjects data). `ReviewsErrorBoundary` wraps only the
+  reviews section on the home page, so the rest stays up.
+- `ReviewList` (`app/reviews/review-list.tsx`, server) renders `ReviewCard`s
+  (see Design › Reviews), shared by `/reviews` (all, `h2` per page heading)
+  and the home page (`limit={3}`, the newest, `headingLevel="h3"`, with a
+  "Read all reviews" link to `/reviews`). With no reviews, the home page
+  hides its reviews section entirely; `/reviews` shows a short empty state.
+- `created_at` is shown as month and year only, formatted on the server in
+  UTC ("November 2026"): the page is static, and month precision makes the
+  zone irrelevant. Comments render as plain text, never HTML or Markdown.
+  No average rating or review count is computed or shown.
+- `/reviews` (`app/reviews/page.tsx`) is static (no cookies), with
+  `publicPageMetadata()` and a "Write a review" link to `/review/new` (the
+  proxy sends guests to `/login?next=/review/new`, as with booking links).
+  The header nav lists "Reviews" after "Subjects" in both branches, and the
+  footer links it.
+
+**The student's own review** (specs 34–36):
+- `lib/my-review.ts` (Client Components only, it uses `studentFetch`):
+  `myReviewQueryKey` (`["review", "me"]`), `myReviewQueryOptions()` and the
+  Zod-checked `MyReview` type. The query resolves `null` on a 404 (no review
+  yet), never an error; other failures throw as usual.
+- Routes, both static shells like `/trial-lesson/new`, watched by
+  `BookingShell`-style access handling (403 → `studentAccessFallback()`):
+  - `/review/new` (spec 34): no review → `ReviewForm`; one already →
+    show it (`OwnReviewCard`) with "Edit review" and "Go to dashboard", not
+    an error (the public "Write a review" link can't know).
+  - `/review/edit` (spec 35, no id in the URL, like the backend's `me`):
+    the form prefilled; no review → "You haven't written a review yet." with
+    a link to `/review/new`.
+- `ReviewForm` (`app/review/review-form.tsx`, shared by both,
+  react-hook-form + `reviewFormSchema` in `app/review/schema.ts`, field names
+  as the backend's so `applyServerErrors()` needs no rename): a star
+  `RadioGroup` (five radios named "1 star" … "5 stars", arrow keys move and
+  select, as a native radio group) and a comment `Textarea` with a live
+  "n / 1000" counter (counted after trimming, like the backend). A note above
+  the submit button: "Your review appears publicly once the tutor approves
+  it." (when editing: "Changes hide it until the tutor approves it again.").
+  "Submit review" / "Submitting…" and "Save changes" / "Saving…", a ref
+  guard against double posts, the `<Activity>` reset in a `useLayoutEffect`
+  cleanup as in spec 26.
+- Save: `POST /api/student/reviews` or `PATCH /api/student/reviews/me` with
+  both fields. On success the response, if it passes the Zod check, is
+  written into `myReviewQueryKey`; then "Review submitted." / "Review
+  updated." and `/dashboard`. A 400 "You have already written a review."
+  (`REVIEW_EXISTS_MESSAGE`, via `hasErrorMessage()`) refetches
+  `myReviewQueryKey`, so `/review/new` switches to the existing-review state;
+  a 404 from PATCH (deleted elsewhere) does the same for `/review/edit`. Other
+  errors go through `applyServerErrors()`.
+- Dashboard (specs 34–36): `OwnReviewCard`
+  (`app/dashboard/own-review-card.tsx`), under the schedule, reads
+  `myReviewQueryOptions()` separately from the schedule, so a review failure
+  shows its own inline panel with Try again and never hides the schedule.
+  No review → "Share how your lessons are going." and a "Write a review"
+  link; a review → stars, comment, the status badge (`approved`), "Edit"
+  (to `/review/edit`) and "Delete", both 44px and named "Edit your review" /
+  "Delete your review".
+- Delete (spec 36), dashboard only: `DeleteReviewDialog`, built like
+  `DeleteClassDialog` ("Delete your review?", "Keep review" with initial
+  focus, a solid destructive "Delete review" / "Deleting…", no closing while
+  pending). `DELETE /api/student/reviews/me`. Success or a 404 (an info
+  toast "This review was already deleted.") sets `myReviewQueryKey` to
+  `null`, then "Review deleted."; focus returns to the card's heading. Other
+  errors stay in the dialog (`role="alert"`).
+- Nothing on the student side touches the public list's cache: it holds
+  approved reviews only, and approval happens in the admin.
+
 ### Time zones
 
 `lib/time-zone.ts` (shared, pure) holds every UTC ↔ local conversion and time display format. Callers always pass the IANA time zone and "now" (or a reference instant); the helpers never read either themselves. `getBrowserTimeZone()` is for client code only.
@@ -517,7 +650,7 @@ Tokens never reach client JS:
 
 1. `app/login/actions.ts` — server action `login({ username, password, next })`, called by the `/login` form (`app/login/login-form.tsx`, which reads `next` from the URL at submit time so the page stays static). It re-checks the input with the shared Zod schema (`app/login/schema.ts`), posts the credentials through the API client (public mode), stores `access` (270 s, 30 s before the 5-minute token expires) and `refresh` (1 day, the backend's SimpleJWT default lifetime) as httpOnly, `sameSite: lax` cookies, then redirects to `safeReturnPath(next)` (`lib/return-path.ts`: same-site paths only; anything else, `/login` or `/register` → `/dashboard`). On failure it returns a `NormalizedError` (a 401 → "Invalid username or password.").
 2. `proxy.ts` — runs on pages and `/api/`. First, any `/subjects/…` path with uppercase letters gets a permanent (308) redirect to the same path in lowercase (query kept, percent escapes untouched, no backend call): slugs are lowercase, and a wrong-case render would otherwise share a route-cache file with the real page on case-insensitive filesystems (spec 17). Its `config.matcher` skips static files (`/_next/static`, `/_next/image`, `/images/`, `/logo/`, the app icons and any path with a file extension), so one page load makes at most one refresh call. If `access` is missing but `refresh` exists, it calls the refresh endpoint, sets the new `access` cookie on both the forwarded request (so the current render sees it) and the response. If refresh fails, it deletes both cookies and treats the request as a guest's; requests under `/api/` then get a 401 JSON `{"detail": "Your session has expired. Log in again."}` (a fetch would otherwise follow a redirect to the login page's HTML).
-3. Route protection (same file, after the refresh step). "Logged in" means an `access` cookie is present or a refresh just succeeded; the token isn't checked any further. Guests on student routes (`/dashboard`, `/account`, `/classes`, `/trial-lesson`, matched on whole segments with everything under them) are redirected to `/login?next=<path + query>`. Logged-in users on `/login` or `/register` are redirected to `/dashboard`. Every other page, including public pages after a failed refresh, loads normally.
+3. Route protection (same file, after the refresh step). "Logged in" means an `access` cookie is present or a refresh just succeeded; the token isn't checked any further. Guests on student routes (`/dashboard`, `/account`, `/classes`, `/trial-lesson`, `/review`, matched on whole segments with everything under them, so the public `/reviews` isn't one) are redirected to `/login?next=<path + query>`. Logged-in users on `/login` or `/register` are redirected to `/dashboard`. Every other page, including public pages after a failed refresh, loads normally.
 4. `app/login/actions.ts` — server action `logout()` deletes both cookies (path `/`) and `redirect("/")`, with no backend call. The header's form posts it directly (works without JS) and clears the TanStack Query cache on submit. Server actions post to the current URL, so a user whose cookies are already gone on a student route gets the proxy's `/login?next=…` redirect instead and the action doesn't run (they're logged out anyway).
 5. `app/api/session/end/route.ts` — POST only, deletes both cookies the same way when the student access guard ends a session the backend refused (see Student access guard).
 
@@ -641,3 +774,8 @@ as part of the spec.
 | 29 | edit-trial-lesson | Edit page for the trial lesson: prefill, keep its own slot selectable, save with PATCH | 09, 28 | Implemented |
 | 30 | cancel-trial-lesson | Cancel action with confirmation: `DELETE /trial-lessons/{id}/`, then invalidate schedule and availability | 09, 21 | Implemented |
 | 31 | trial-lesson-locked-state | Locked display for a past or completed trial lesson: a "Completed", "Started" or "Past" badge and status line on the Free trial card (no Edit or Cancel), the card on the edit page's locked state, and a frontend lock notice (not the backend's message) when an edit or cancel is refused with a 403 | 09, 29, 30 | Implemented |
+| 32 | reviews-data | Review data plumbing, no pages: `lib/reviews.ts` (`getReviews()`, cached, public), `lib/my-review.ts` (`myReviewQueryOptions()`, 404 → `null`), the `reviews` and `reviews/me` paths in the student API proxy, and `/review` added to the proxy's student routes | 03, 05, 07, 09, 15 | Planned |
+| 33 | public-reviews | Public `/reviews` page and the home page's latest-reviews section (`ReviewList`, `ReviewCard`, `ReviewsErrorBoundary`), "Reviews" in the header nav and footer, `/reviews` in the sitemap and `publicPageMetadata()`, `/review/` disallowed in robots | 18, 19, 32 | Planned |
+| 34 | write-review | `/review/new` with `ReviewForm` (star rating + comment), `POST /reviews/`, the existing-review state, and the dashboard's `OwnReviewCard` (empty state with "Write a review", or the review with its approval status) | 04, 21, 32 | Planned |
+| 35 | edit-review | `/review/edit`: prefill from `/reviews/me/`, save with PATCH, the "no review yet" state, and the card's Edit link | 34 | Planned |
+| 36 | delete-review | Delete from the dashboard's `OwnReviewCard` with a confirmation dialog: `DELETE /reviews/me/`, then clear the cached review | 34 | Planned |
