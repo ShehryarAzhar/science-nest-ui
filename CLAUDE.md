@@ -157,11 +157,15 @@ Django REST Framework + MySQL, auth via Djoser + SimpleJWT.
   whitespace-only comment is a 400 on `comment`; line breaks are kept).
 - One per student. A second `POST` → 400
   `{"non_field_errors": ["You have already written a review."]}`.
-- `GET /reviews/` (no token needed): approved reviews only, newest first, as
+- `GET /reviews/` (no token needed): approved reviews only, newest first,
+  10 a page (`?page=N`, from 1) in DRF's page-number envelope: `count` (all
+  approved reviews), `next` and `previous` (URLs or null) and `results`, each
   `id`, rating, comment, `reviewer_name` ("Ali K.": first name + last
-  initial, "Student" with no first name) and `created_at` (ISO 8601 UTC).
-  No pagination, no average rating, no count, no `GET /reviews/{id}/`. The
-  student's own unapproved review never appears in it.
+  initial, "Student" with no first name) and `created_at` (ISO 8601 UTC). A
+  page past the last is 404 `{"detail": "Invalid page."}`; with no reviews,
+  page 1 is an empty `results`. No average rating, no
+  `GET /reviews/{id}/`. The student's own unapproved review never appears in
+  it.
 - `/reviews/me/`: the student's own review, approved or not, as `id`,
   rating, comment, `approved` (read-only), `created_at`, `updated_at`. Every
   method is 404 while they have none (`PUT` never creates). `DELETE` → 204,
@@ -339,7 +343,7 @@ No code hard-codes the backend URL or reads these variables from `process.env` d
 
 ### Backend API client
 
-`lib/api-client.ts` (server-only, axios, 10 s timeout) is how app code calls Django: `api.get/post/put/patch/delete<T>(path, { auth, body? })`. Paths must start and end with `/`; anything else throws before a request is sent.
+`lib/api-client.ts` (server-only, axios, 10 s timeout) is how app code calls Django: `api.get/post/put/patch/delete<T>(path, { auth, body? })`, and `api.get` also takes `params` (query parameters, e.g. `{ page: 2 }`). Paths must start and end with `/` and never carry a query string; anything else throws before a request is sent.
 
 - `auth: "public"` never reads cookies, so it's safe inside `"use cache"` (subjects, registration, JWT create).
 - `auth: "student"` sends `Authorization: JWT <access>` from the cookie. Without the cookie it throws a 401 `ApiError` without calling the backend. Callers must sit inside `<Suspense>` under Cache Components.
@@ -377,11 +381,13 @@ Browser code never calls Django directly (it has no token). It calls `app/api/st
 - The one `try/catch` around `getSubjects()` is in that page's `generateMetadata` (falls back to the title "Subjects"): a throw there would show `app/error.tsx` instead of the inline panel. It's safe because the page body still throws into the boundary.
 - Shared with the list: `formatUsd()` (`lib/format-usd.ts`), `LevelBadges` and `FreeTrialNote` (`app/subjects/`).
 - Subject cards (`/subjects` and the home page) also list what each subject offers: fixed frontend labels per level code, not backend data, in `lib/subject-offerings.ts` (`subjectOfferings(levels)`: the union across the subject's levels, no duplicates, in this order; unknown codes add nothing). `o_level` and/or `a_level` → "Exam Preparation", "Past Papers", "Notes & Practice"; `all_levels` → "Exam Preparation", "Notes & Practice"; `university` → "Research Guidance", "Assignments Help". `SubjectOfferings` (`app/subjects/subject-offerings.tsx`) shows them as a plain list with primary check icons below the level badges, never as pills, so they aren't mistaken for levels.
-- The home page `/` (spec 18, `app/page.tsx`) is static (no cookies) and shows the same grid through `SubjectList` (`app/subjects/subject-list.tsx`, shared with `/subjects`) with `headingLevel="h3"`, inside `SubjectsErrorBoundary` around that section only, so the rest of the page stays up. Its booking links carry no `?subject=`. In the page content, the tutor's credentials appear once, in the hero (the site footer also lists them on every page).
+- The home page `/` (spec 18, `app/page.tsx`) reads no cookies and is prerendered, except its reviews section, which is read per request (see Reviews); it shows the same grid through `SubjectList` (`app/subjects/subject-list.tsx`, shared with `/subjects`) with `headingLevel="h3"`, inside `SubjectsErrorBoundary` around that section only, so the rest of the page stays up. Its booking links carry no `?subject=`. In the page content, the tutor's credentials appear once, in the hero (the site footer also lists them on every page).
 
 ### SEO metadata
 
-Spec 19. Public pages carry search and share metadata; everything is static.
+Spec 19. Public pages carry search and share metadata. It's all static except
+`/reviews`, whose `generateMetadata` reads `?page=` per request (title and
+canonical per page, see Reviews).
 
 - The root layout sets `metadataBase` from `SITE_URL` (`lib/env.ts`), so
   metadata URLs are relative paths. It also sets the title template,
@@ -556,25 +562,39 @@ Spec 31. A trial lesson is locked when `completed` or `starts_at` is at or befor
 ### Reviews
 
 Specs 32–36. The Backend API › Reviews contract, on two surfaces: the public
-list (static, server-rendered) and the student's own review (browser, through
+list (server-rendered per request) and the student's own review (browser, through
 the student API proxy).
 
 **Public list** (specs 32–33):
-- `lib/reviews.ts` (server-only): `getReviews()` is the one way to read
-  `GET /reviews/`, with the `PublicReview` type and a Zod check. Built like
-  `getSubjects()`: `"use cache"` + `cacheLife("hours")`, public mode, throws
-  "Couldn't fetch reviews from API_BASE_URL. Is the backend running?" (the
-  `ApiError` as `cause`) on any failure, never returns an error value. An
-  approved review can take up to the cache life to appear; that's accepted.
-- An empty list is valid (no reviews approved yet), unlike subjects: it
-  never fails the build.
-- Callers catch failures with a `catchError` boundary, never `try/catch`
-  (same reasons as Subjects data). `ReviewsErrorBoundary` wraps only the
-  reviews section on the home page, so the rest stays up.
-- `ReviewList` (`app/reviews/review-list.tsx`, server) renders `ReviewCard`s
-  (`review-card.tsx`, see Design › Reviews), shared by `/reviews` (all, one
-  column at prose width, `h2` per card) and the home page (`limit={3}`, the
-  newest, `headingLevel="h3"`, `layout="grid"`: 3 columns from `lg`). Each
+- `lib/reviews.ts` (server-only): `getReviewsPage(page)` is the one way to
+  read `GET /reviews/` (`params: { page }`), with the `PublicReview` and
+  `ReviewsPage` types and a Zod check of the envelope. Public mode but **not
+  cached** (unlike `getSubjects()`): it's read on every request, so a
+  student's edit or delete and an approval in the Django admin show on the
+  next visit. `await connection()` marks it request-time (axios isn't
+  `fetch`, so Next can't detect it), keeping it out of the prerendered HTML;
+  React `cache()` shares one backend call per page per request. A 404 (page
+  past the last) resolves `null`; any other failure throws "Couldn't fetch
+  reviews from API_BASE_URL. Is the backend running?" (the `ApiError` as
+  `cause`). The build doesn't fetch reviews. Also `REVIEWS_PAGE_SIZE` (10,
+  the backend's, used only for "Page n of N" via `reviewsPageCount(count)`)
+  and `parseReviewsPageParam()` (absent → 1; anything but a whole number from
+  1 → `null`).
+- An empty list is valid (no reviews approved yet), unlike subjects.
+- Callers render it inside `<Suspense>` (Cache Components): `/` with
+  `fallback={null}` (the section is hidden when empty), `/reviews` with
+  `ReviewListLoading` (`review-list.tsx`, static, no pulse). The rest of
+  both pages stays prerendered; with `partialPrefetching` the list is a
+  dynamic hole fetched fresh on every navigation.
+- Failures are caught with a `catchError` boundary, never `try/catch`.
+  `ReviewsErrorBoundary` wraps only the reviews section on the home page, so
+  the rest stays up; with no cache, a backend outage shows the panel on every
+  visit until it's back.
+- `ReviewList` (`app/reviews/review-list.tsx`, server, presentational: it
+  takes `reviews` from the caller) renders `ReviewCard`s (`review-card.tsx`,
+  see Design › Reviews), shared by `/reviews` (one page, one column at prose
+  width, `h2` per card) and the home page (page 1's newest three,
+  `headingLevel="h3"`, `layout="grid"`: 3 columns from `lg`). Each
   card's heading ("Review by <reviewer_name>") is visually hidden, so the
   visible order stays stars, comment, byline. Stars are `StarRating`
   (`app/reviews/star-rating.tsx`, no `server-only`, reused by spec 34). The
@@ -588,11 +608,21 @@ the student API proxy).
   (heading kept, panel `h3`); on `/reviews` it wraps the list below the
   header.
 - `created_at` is shown as month and year only, formatted on the server in
-  UTC ("November 2026"): the page is static, and month precision makes the
-  zone irrelevant. Comments render as plain text, never HTML or Markdown.
-  No average rating or review count is computed or shown.
-- `/reviews` (`app/reviews/page.tsx`) is static (no cookies), with
-  `publicPageMetadata()` and a "Write a review" link to `/review/new` (the
+  UTC ("November 2026"): month precision makes the zone irrelevant.
+  Comments render as plain text, never HTML or Markdown. No average rating
+  or review count is computed or shown.
+- `/reviews` (`app/reviews/page.tsx`) is paginated: `?page=N`, page 1 is
+  plain `/reviews` (`reviewsPageHref()`). It reads no cookies (static
+  header, per-request list); `searchParams` are read inside the `<Suspense>`
+  child. An invalid `?page=` or one past the last page → `notFound()` (it
+  passes through `ReviewsErrorBoundary`). `ReviewPagination`
+  (`review-pagination.tsx`): a `nav` "Review pages" at prose width with
+  outline "Previous" and "Next" links (44px, chevrons, `rel` prev/next,
+  each only when the envelope's `previous`/`next` is set) around "Page n of
+  N" (tabular figures), hidden when there's one page; links scroll to the
+  top. `generateMetadata` reads `searchParams`: "Reviews" or "Reviews, page
+  N" and a canonical per page through `publicPageMetadata()`. A "Write a
+  review" link goes to `/review/new` (the
   proxy sends guests to `/login?next=/review/new`, as with booking links).
   The header nav lists "Reviews" after "Subjects" in both branches, and the
   footer links it.
@@ -687,8 +717,12 @@ the student API proxy).
   Other errors stay in the dialog (`role="alert"`); a 401 keeps it pending
   until the session-expired redirect. A refetch that drops the review closes
   the dialog.
-- Nothing on the student side touches the public list's cache: it holds
-  approved reviews only, and approval happens in the admin.
+- The public list has no cache to invalidate. After a successful submit,
+  edit or delete, `ReviewForm` (awaited, before navigating) and
+  `DeleteReviewDialog` call the `refreshAfterReviewChange()` server action
+  (`app/review/actions.ts`, `refresh()` from `next/cache`, best effort), which
+  clears the browser's back/forward copies, so Back to `/reviews` or `/`
+  shows the current list.
 
 ### Time zones
 
@@ -829,7 +863,7 @@ as part of the spec.
 | 29 | edit-trial-lesson | Edit page for the trial lesson: prefill, keep its own slot selectable, save with PATCH | 09, 28 | Implemented |
 | 30 | cancel-trial-lesson | Cancel action with confirmation: `DELETE /trial-lessons/{id}/`, then invalidate schedule and availability | 09, 21 | Implemented |
 | 31 | trial-lesson-locked-state | Locked display for a past or completed trial lesson: a "Completed", "Started" or "Past" badge and status line on the Free trial card (no Edit or Cancel), the card on the edit page's locked state, and a frontend lock notice (not the backend's message) when an edit or cancel is refused with a 403 | 09, 29, 30 | Implemented |
-| 32 | reviews-data | Review data plumbing, no pages: `lib/reviews.ts` (`getReviews()`, cached, public), `lib/my-review.ts` (`myReviewQueryOptions()`, 404 → `null`), the `reviews` and `reviews/me` paths in the student API proxy, and `/review` added to the proxy's student routes | 03, 05, 07, 09, 15 | Implemented |
+| 32 | reviews-data | Review data plumbing, no pages: `lib/reviews.ts` (`getReviews()`, cached, public; since replaced by `getReviewsPage()`, uncached and paginated, see Architecture › Reviews), `lib/my-review.ts` (`myReviewQueryOptions()`, 404 → `null`), the `reviews` and `reviews/me` paths in the student API proxy, and `/review` added to the proxy's student routes | 03, 05, 07, 09, 15 | Implemented |
 | 33 | public-reviews | Public `/reviews` page and the home page's latest-reviews section (`ReviewList`, `ReviewCard`, `ReviewsErrorBoundary`), "Reviews" in the header nav and footer, `/reviews` in the sitemap and `publicPageMetadata()`, `/review/` disallowed in robots | 18, 19, 32 | Implemented |
 | 34 | write-review | `/review/new` with `ReviewForm` (star rating + comment), `POST /reviews/`, the existing-review state, and the dashboard's `OwnReviewCard` (empty state with "Write a review", or the review with its approval status) | 04, 21, 32 | Implemented |
 | 35 | edit-review | `/review/edit`: prefill from `/reviews/me/`, save with PATCH, the "no review yet" state, and the card's Edit link | 34 | Implemented |

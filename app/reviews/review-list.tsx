@@ -1,25 +1,33 @@
 import { MessageSquareTextIcon } from "lucide-react"
 
-import { getReviews } from "@/lib/reviews"
+import type { PublicReview } from "@/lib/reviews"
 import { SubjectsPanel } from "@/app/subjects/subjects-panel"
 import { cn } from "@/lib/utils"
 import { ReviewCard } from "./review-card"
 
-// Approved reviews, newest first (the backend's order, never re-sorted).
-// Shared by /reviews (all, a single readable column) and the home page (the
-// newest few, a grid). getReviews() throws on failure; the caller's
-// ReviewsErrorBoundary turns that into an inline panel at request time
-export async function ReviewList({
-  limit,
+// While the list streams in. Static on purpose: Design › Motion allows no
+// pulse
+export function ReviewListLoading() {
+  return (
+    <div role="status">
+      <span className="sr-only">Loading reviews…</span>
+      <div aria-hidden className="h-64 max-w-[65ch] rounded-lg bg-muted" />
+    </div>
+  )
+}
+
+// Approved reviews, newest first (the backend's order, never re-sorted), as
+// the caller read them with getReviewsPage(). Shared by /reviews (one page, a
+// single readable column) and the home page (the newest few, a grid)
+export function ReviewList({
+  reviews,
   headingLevel = "h2",
   layout = "list",
 }: {
-  limit?: number
+  reviews: PublicReview[]
   headingLevel?: "h2" | "h3"
   layout?: "list" | "grid"
 }) {
-  const reviews = await getReviews()
-
   if (reviews.length === 0) {
     return (
       <SubjectsPanel
@@ -39,7 +47,7 @@ export async function ReviewList({
         layout === "grid" ? "lg:grid-cols-3" : "max-w-[65ch]",
       )}
     >
-      {reviews.slice(0, limit).map((review) => (
+      {reviews.map((review) => (
         <ReviewCard
           key={review.id}
           review={review}

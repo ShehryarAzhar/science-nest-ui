@@ -5,6 +5,12 @@
 - **Completed:** 2026-12-07
 - **Depends on:** 03-backend-api-client.md, 05-student-api-proxy.md, 07-route-protection.md, 09-query-provider.md, 15-student-access-guard.md
 
+> **Later changes (2026-12-08):** the public list is no longer cached.
+> `getReviews()` was replaced by `getReviewsPage(page)` (read per request,
+> rendered in `<Suspense>`), and `/reviews` is paginated, 10 a page, now that
+> `GET /reviews/` returns DRF's page-number envelope. Where this spec says
+> otherwise, CLAUDE.md › Architecture › Reviews is current.
+
 ## Summary
 The data layer for reviews, with no pages yet. It adds the cached server
 read of the public review list, the browser query for the student's own

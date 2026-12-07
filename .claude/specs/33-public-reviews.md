@@ -5,6 +5,12 @@
 - **Completed:** 2026-12-07
 - **Depends on:** 18-home-page.md, 19-public-seo-metadata.md, 32-reviews-data.md
 
+> **Later changes (2026-12-08):** the public list is no longer cached.
+> `getReviews()` was replaced by `getReviewsPage(page)` (read per request,
+> rendered in `<Suspense>`), and `/reviews` is paginated, 10 a page, now that
+> `GET /reviews/` returns DRF's page-number envelope. Where this spec says
+> otherwise, CLAUDE.md › Architecture › Reviews is current.
+
 ## Summary
 Shows approved student reviews to everyone: all of them on a new public
 `/reviews` page, and the newest three on the home page. Guests deciding

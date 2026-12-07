@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import {
   CalendarCheckIcon,
@@ -199,9 +200,13 @@ export default function HomePage() {
         </ol>
       </section>
 
-      {/* Hidden with no approved reviews; a failure stays inside this section */}
+      {/* Read per request (not cached), so it streams in after the static
+          page; no fallback, since the section is hidden with no approved
+          reviews. A failure stays inside this section */}
       <ReviewsErrorBoundary homeSectionClassName={REVIEWS_SECTION}>
-        <HomeReviews className={REVIEWS_SECTION} />
+        <Suspense fallback={null}>
+          <HomeReviews className={REVIEWS_SECTION} />
+        </Suspense>
       </ReviewsErrorBoundary>
 
       <section aria-labelledby="start-heading" className={cn(SECTION, "pt-0 md:pt-0")}>
