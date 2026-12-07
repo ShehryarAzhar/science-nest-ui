@@ -390,7 +390,8 @@ Spec 19. Public pages carry search and share metadata; everything is static.
 - `lib/site-metadata.ts`: the shared constants and
   `publicPageMetadata({ title, description, path, absoluteTitle? })`
   (title, description, canonical, and `openGraph` with title, URL and the
-  share image), used by `/`, `/subjects`, `/subjects/[slug]` and `/reviews`.
+  share image), used by `/`, `/subjects`, `/subjects/[slug]` and `/reviews`
+  (with `REVIEWS_DESCRIPTION`).
   `subjectDescription()` turns a subject's description into one line of at
   most 160 characters, or generates one from the name and levels when it's
   blank.
@@ -571,10 +572,21 @@ the student API proxy).
   (same reasons as Subjects data). `ReviewsErrorBoundary` wraps only the
   reviews section on the home page, so the rest stays up.
 - `ReviewList` (`app/reviews/review-list.tsx`, server) renders `ReviewCard`s
-  (see Design › Reviews), shared by `/reviews` (all, `h2` per page heading)
-  and the home page (`limit={3}`, the newest, `headingLevel="h3"`, with a
-  "Read all reviews" link to `/reviews`). With no reviews, the home page
-  hides its reviews section entirely; `/reviews` shows a short empty state.
+  (`review-card.tsx`, see Design › Reviews), shared by `/reviews` (all, one
+  column at prose width, `h2` per card) and the home page (`limit={3}`, the
+  newest, `headingLevel="h3"`, `layout="grid"`: 3 columns from `lg`). Each
+  card's heading ("Review by <reviewer_name>") is visually hidden, so the
+  visible order stays stars, comment, byline. Stars are `StarRating`
+  (`app/reviews/star-rating.tsx`, no `server-only`, reused by spec 34). The
+  empty and error panels reuse `SubjectsPanel`.
+- Home: `HomeReviews` (`app/reviews/home-reviews.tsx`) sits after "How it
+  works", before the final call to action: `HomeReviewsFrame` (the section
+  and its `h2` "What students say"), the list and a "Read all reviews" link
+  to `/reviews`. With no reviews it returns `null`, hiding the whole section;
+  `/reviews` shows a short empty state. `ReviewsErrorBoundary` takes
+  `homeSectionClassName` there, so its fallback renders inside the same frame
+  (heading kept, panel `h3`); on `/reviews` it wraps the list below the
+  header.
 - `created_at` is shown as month and year only, formatted on the server in
   UTC ("November 2026"): the page is static, and month precision makes the
   zone irrelevant. Comments render as plain text, never HTML or Markdown.
@@ -775,7 +787,7 @@ as part of the spec.
 | 30 | cancel-trial-lesson | Cancel action with confirmation: `DELETE /trial-lessons/{id}/`, then invalidate schedule and availability | 09, 21 | Implemented |
 | 31 | trial-lesson-locked-state | Locked display for a past or completed trial lesson: a "Completed", "Started" or "Past" badge and status line on the Free trial card (no Edit or Cancel), the card on the edit page's locked state, and a frontend lock notice (not the backend's message) when an edit or cancel is refused with a 403 | 09, 29, 30 | Implemented |
 | 32 | reviews-data | Review data plumbing, no pages: `lib/reviews.ts` (`getReviews()`, cached, public), `lib/my-review.ts` (`myReviewQueryOptions()`, 404 → `null`), the `reviews` and `reviews/me` paths in the student API proxy, and `/review` added to the proxy's student routes | 03, 05, 07, 09, 15 | Implemented |
-| 33 | public-reviews | Public `/reviews` page and the home page's latest-reviews section (`ReviewList`, `ReviewCard`, `ReviewsErrorBoundary`), "Reviews" in the header nav and footer, `/reviews` in the sitemap and `publicPageMetadata()`, `/review/` disallowed in robots | 18, 19, 32 | Planned |
+| 33 | public-reviews | Public `/reviews` page and the home page's latest-reviews section (`ReviewList`, `ReviewCard`, `ReviewsErrorBoundary`), "Reviews" in the header nav and footer, `/reviews` in the sitemap and `publicPageMetadata()`, `/review/` disallowed in robots | 18, 19, 32 | Implemented |
 | 34 | write-review | `/review/new` with `ReviewForm` (star rating + comment), `POST /reviews/`, the existing-review state, and the dashboard's `OwnReviewCard` (empty state with "Write a review", or the review with its approval status) | 04, 21, 32 | Planned |
 | 35 | edit-review | `/review/edit`: prefill from `/reviews/me/`, save with PATCH, the "no review yet" state, and the card's Edit link | 34 | Planned |
 | 36 | delete-review | Delete from the dashboard's `OwnReviewCard` with a confirmation dialog: `DELETE /reviews/me/`, then clear the cached review | 34 | Planned |

@@ -19,6 +19,8 @@ import {
   SITE_NAME,
 } from "@/lib/site-metadata";
 import { cn } from "@/lib/utils";
+import { HomeReviews } from "./reviews/home-reviews";
+import { ReviewsErrorBoundary } from "./reviews/reviews-error-boundary";
 import { FreeTrialNote } from "./subjects/free-trial-note";
 import { SubjectList } from "./subjects/subject-list";
 import { SubjectsErrorBoundary } from "./subjects/subjects-error-boundary";
@@ -34,6 +36,7 @@ export const metadata: Metadata = publicPageMetadata({
 });
 
 const SECTION = "mx-auto w-full max-w-6xl px-4 py-14 md:px-6 md:py-24";
+const REVIEWS_SECTION = cn(SECTION, "border-t border-border");
 
 const STEPS = [
   {
@@ -195,6 +198,11 @@ export default function HomePage() {
           ))}
         </ol>
       </section>
+
+      {/* Hidden with no approved reviews; a failure stays inside this section */}
+      <ReviewsErrorBoundary homeSectionClassName={REVIEWS_SECTION}>
+        <HomeReviews className={REVIEWS_SECTION} />
+      </ReviewsErrorBoundary>
 
       <section aria-labelledby="start-heading" className={cn(SECTION, "pt-0 md:pt-0")}>
         <div className="rounded-lg bg-secondary p-6 text-secondary-foreground md:p-10">

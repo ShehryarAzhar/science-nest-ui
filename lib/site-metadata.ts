@@ -13,6 +13,9 @@ export const SITE_DESCRIPTION =
 export const SUBJECTS_DESCRIPTION =
   "Every subject and level Science Nest teaches, from O Level to university, with 40- and 60-minute lesson prices. Start with a free 60-minute trial online.";
 
+export const REVIEWS_DESCRIPTION =
+  "Reviews from Science Nest students of online biology, chemistry, physics and science lessons, from O Level to university. Start with a free 60-minute trial.";
+
 // app/opengraph-image.tsx exports these too, so the route and the tags each
 // page lists can't drift apart
 export const SHARE_IMAGE_SIZE = { width: 1200, height: 630 };
