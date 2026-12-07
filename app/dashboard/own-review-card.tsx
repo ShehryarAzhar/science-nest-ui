@@ -3,7 +3,7 @@
 import type { ReactNode } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
-import { CheckIcon, ClockIcon, CloudOffIcon } from "lucide-react"
+import { CheckIcon, ClockIcon, CloudOffIcon, PencilIcon } from "lucide-react"
 
 import { StarRating } from "@/app/reviews/star-rating"
 import { SubjectsPanel } from "@/app/subjects/subjects-panel"
@@ -14,8 +14,8 @@ import { isNoStudentProfileError } from "@/lib/student-access"
 import { cn } from "@/lib/utils"
 
 // The student's own review (spec 34): on the dashboard under the schedule,
-// and on /review/new when they already have one. Edit and Delete arrive
-// through `actions` in specs 35 and 36
+// and on /review/new when they already have one. On the dashboard its
+// `actions` hold the Edit link (spec 35); Delete arrives in spec 36
 
 // Approval status. Never warning: waiting for approval isn't a problem
 export function ReviewStatusBadge({ approved }: { approved: boolean }) {
@@ -56,6 +56,21 @@ export function OwnReviewDetails({
   )
 }
 
+// The dashboard card's Edit link (spec 35), a 44px touch target like the
+// Free trial card's
+function EditReviewLink() {
+  return (
+    <Link
+      href="/review/edit"
+      aria-label="Edit your review"
+      className="-ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 font-semibold text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <PencilIcon aria-hidden className="size-4" />
+      Edit
+    </Link>
+  )
+}
+
 // Read separately from the schedule, so a failure here never hides it
 export function OwnReviewCard({ className }: { className?: string }) {
   const query = useQuery(myReviewQueryOptions())
@@ -66,7 +81,9 @@ export function OwnReviewCard({ className }: { className?: string }) {
   let body: ReactNode
   if (query.data) {
     // A refetch that fails keeps the review already shown
-    body = <OwnReviewDetails review={query.data} />
+    body = (
+      <OwnReviewDetails review={query.data} actions={<EditReviewLink />} />
+    )
   } else if (query.data === null) {
     body = (
       <div className="rounded-lg border border-border bg-card p-4 md:p-6">

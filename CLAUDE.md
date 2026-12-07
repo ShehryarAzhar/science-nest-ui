@@ -608,15 +608,22 @@ the student API proxy).
   unlike `BookingShell` it reads no availability):
   - `/review/new` (spec 34, `app/review/new/write-review.tsx`): no review →
     `ReviewForm`; one already → "You've already written a review." with
-    `OwnReviewDetails` and "Go to dashboard" (spec 35 adds "Edit review"),
-    not an error (the public "Write a review" link can't know). Other
-    failures: the `SubjectsPanel` with Try again. A `submitted` flag, set by
+    `OwnReviewDetails`, "Go to dashboard" and an outline "Edit review" link
+    to `/review/edit` (spec 35, a page action beside "Go to dashboard", not
+    inside the card), not an error (the public "Write a review" link can't
+    know). Other failures: the `SubjectsPanel` with Try again
+    (`ReviewLoading` and `ReviewLoadError` in `app/review/review-states.tsx`,
+    shared by both routes). A `submitted` flag, set by
     the form's `onSubmitted` before the cache write and cleared in a
     `useLayoutEffect` cleanup, keeps the form ("Submitting…") through the
     navigation instead of flashing the existing-review state.
-  - `/review/edit` (spec 35, no id in the URL, like the backend's `me`):
-    the form prefilled; no review → "You haven't written a review yet." with
-    a link to `/review/new`.
+  - `/review/edit` (spec 35, `app/review/edit/edit-review.tsx`, no id in
+    the URL, like the backend's `me`): `ReviewForm` with `editing`, mounted
+    once the review loads and filled from it then (a background refetch
+    never resets it); no review (or a refetch that finds it gone) → "You
+    haven't written a review yet." with "Write a review" (to `/review/new`)
+    and "Go to dashboard". No `submitted` flag: after a save the cache still
+    holds a review, so the form stays through the navigation.
 - `ReviewForm` (`app/review/review-form.tsx`, shared by both,
   react-hook-form + `reviewFormSchema` in `app/review/schema.ts`, field names
   as the backend's so `applyServerErrors()` needs no rename): a star
@@ -626,10 +633,16 @@ the student API proxy).
   "n of 5", no hover preview) and a comment `Textarea` with a live
   "n / 1000" counter (counted after trimming, like the backend). A note above
   the submit button: "Your review appears publicly once the tutor approves
-  it." (when editing: "Changes hide it until the tutor approves it again.").
+  it.", or, when editing a published review, "Changes hide it until the
+  tutor approves it again." When editing, `ReviewStatusBadge` sits at the
+  top of the form. The badge and the note read the form's own baseline (the
+  review it was filled from), not the live query, so a save's cache write
+  doesn't change them while it reads "Saving…".
   "Submit review" / "Submitting…" and "Save changes" / "Saving…", a ref
   guard against double posts, the `<Activity>` reset in a `useLayoutEffect`
-  cleanup as in spec 26.
+  cleanup as in spec 26 (when editing, the baseline and values become the
+  saved review: the response, or the values sent with `approved` kept only
+  when nothing changed).
 - Save: `POST /api/student/reviews` or `PATCH /api/student/reviews/me` with
   both fields. On success the response, if it passes `myReviewSchema`
   (exported from `lib/my-review.ts`), is written into `myReviewQueryKey`
@@ -649,9 +662,10 @@ the student API proxy).
   403 already replaces the page). No review → "Share how your lessons are
   going." and a "Write a review" link; a review → `OwnReviewDetails` (same
   file, shared with `/review/new`: eosin left rule like the Free trial card,
-  `ReviewStatusBadge`, `StarRating`, the comment, an `actions` slot). Specs
-  35–36 add "Edit" (to `/review/edit`) and "Delete" there, both 44px and
-  named "Edit your review" / "Delete your review".
+  `ReviewStatusBadge`, `StarRating`, the comment, an `actions` slot). On the
+  dashboard the slot holds a 44px "Edit" link to `/review/edit` named "Edit
+  your review" (spec 35); spec 36 adds a 44px "Delete" named "Delete your
+  review" beside it.
 - Delete (spec 36), dashboard only: `DeleteReviewDialog`, built like
   `DeleteClassDialog` ("Delete your review?", "Keep review" with initial
   focus, a solid destructive "Delete review" / "Deleting…", no closing while
@@ -804,5 +818,5 @@ as part of the spec.
 | 32 | reviews-data | Review data plumbing, no pages: `lib/reviews.ts` (`getReviews()`, cached, public), `lib/my-review.ts` (`myReviewQueryOptions()`, 404 → `null`), the `reviews` and `reviews/me` paths in the student API proxy, and `/review` added to the proxy's student routes | 03, 05, 07, 09, 15 | Implemented |
 | 33 | public-reviews | Public `/reviews` page and the home page's latest-reviews section (`ReviewList`, `ReviewCard`, `ReviewsErrorBoundary`), "Reviews" in the header nav and footer, `/reviews` in the sitemap and `publicPageMetadata()`, `/review/` disallowed in robots | 18, 19, 32 | Implemented |
 | 34 | write-review | `/review/new` with `ReviewForm` (star rating + comment), `POST /reviews/`, the existing-review state, and the dashboard's `OwnReviewCard` (empty state with "Write a review", or the review with its approval status) | 04, 21, 32 | Implemented |
-| 35 | edit-review | `/review/edit`: prefill from `/reviews/me/`, save with PATCH, the "no review yet" state, and the card's Edit link | 34 | Planned |
+| 35 | edit-review | `/review/edit`: prefill from `/reviews/me/`, save with PATCH, the "no review yet" state, and the card's Edit link | 34 | Implemented |
 | 36 | delete-review | Delete from the dashboard's `OwnReviewCard` with a confirmation dialog: `DELETE /reviews/me/`, then clear the cached review | 34 | Planned |
