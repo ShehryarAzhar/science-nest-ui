@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { SubjectsPanel } from "@/app/subjects/subjects-panel"
 import { HomeReviewsFrame } from "./home-reviews-frame"
 
-// Catches a failed getReviews(). An error boundary, not try/catch, for the
+// Catches a failed getReviewsPage(). An error boundary, not try/catch, for the
 // same reasons as SubjectsErrorBoundary: a build that can't reach the backend
 // still fails, and a failed revalidation keeps the cached page. The error
 // itself is never shown. On the home page (homeSectionClassName set) the

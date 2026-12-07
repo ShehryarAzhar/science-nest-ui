@@ -67,12 +67,16 @@ function parseBody(text: string): { body?: unknown; nonJson: boolean } {
   }
 }
 
+// Query parameters go in `params`, never in the path, so the trailing-slash
+// check still holds (e.g. GET /reviews/ with { page: 2 })
+export type QueryParams = Record<string, string | number>;
+
 // Like apiRequest, but also resolves the 2xx status, for callers that pass it
 // on (the student API proxy)
 export async function apiRequestWithStatus<T>(
   method: Method,
   path: string,
-  { auth, body }: { auth: Auth; body?: unknown },
+  { auth, body, params }: { auth: Auth; body?: unknown; params?: QueryParams },
 ): Promise<{ status: number; body: T }> {
   // Every backend path ends with a slash. Fail loudly instead of fixing it
   if (!path.startsWith("/") || !path.endsWith("/")) {
@@ -100,6 +104,7 @@ export async function apiRequestWithStatus<T>(
     response = await http.request<string>({
       method,
       url: path,
+      params,
       headers,
       data: body,
     });
@@ -140,13 +145,13 @@ export async function apiRequestWithStatus<T>(
 export async function apiRequest<T>(
   method: Method,
   path: string,
-  options: { auth: Auth; body?: unknown },
+  options: { auth: Auth; body?: unknown; params?: QueryParams },
 ): Promise<T> {
   return (await apiRequestWithStatus<T>(method, path, options)).body;
 }
 
 export const api = {
-  get: <T>(path: string, options: { auth: Auth }) =>
+  get: <T>(path: string, options: { auth: Auth; params?: QueryParams }) =>
     apiRequest<T>("GET", path, options),
   post: <T>(path: string, options: { auth: Auth; body?: unknown }) =>
     apiRequest<T>("POST", path, options),

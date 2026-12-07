@@ -157,11 +157,15 @@ Django REST Framework + MySQL, auth via Djoser + SimpleJWT.
   whitespace-only comment is a 400 on `comment`; line breaks are kept).
 - One per student. A second `POST` → 400
   `{"non_field_errors": ["You have already written a review."]}`.
-- `GET /reviews/` (no token needed): approved reviews only, newest first, as
+- `GET /reviews/` (no token needed): approved reviews only, newest first,
+  10 a page (`?page=N`, from 1) in DRF's page-number envelope: `count` (all
+  approved reviews), `next` and `previous` (URLs or null) and `results`, each
   `id`, rating, comment, `reviewer_name` ("Ali K.": first name + last
-  initial, "Student" with no first name) and `created_at` (ISO 8601 UTC).
-  No pagination, no average rating, no count, no `GET /reviews/{id}/`. The
-  student's own unapproved review never appears in it.
+  initial, "Student" with no first name) and `created_at` (ISO 8601 UTC). A
+  page past the last is 404 `{"detail": "Invalid page."}`; with no reviews,
+  page 1 is an empty `results`. No average rating, no
+  `GET /reviews/{id}/`. The student's own unapproved review never appears in
+  it.
 - `/reviews/me/`: the student's own review, approved or not, as `id`,
   rating, comment, `approved` (read-only), `created_at`, `updated_at`. Every
   method is 404 while they have none (`PUT` never creates). `DELETE` → 204,
@@ -339,7 +343,7 @@ No code hard-codes the backend URL or reads these variables from `process.env` d
 
 ### Backend API client
 
-`lib/api-client.ts` (server-only, axios, 10 s timeout) is how app code calls Django: `api.get/post/put/patch/delete<T>(path, { auth, body? })`. Paths must start and end with `/`; anything else throws before a request is sent.
+`lib/api-client.ts` (server-only, axios, 10 s timeout) is how app code calls Django: `api.get/post/put/patch/delete<T>(path, { auth, body? })`, and `api.get` also takes `params` (query parameters, e.g. `{ page: 2 }`). Paths must start and end with `/` and never carry a query string; anything else throws before a request is sent.
 
 - `auth: "public"` never reads cookies, so it's safe inside `"use cache"` (subjects, registration, JWT create).
 - `auth: "student"` sends `Authorization: JWT <access>` from the cookie. Without the cookie it throws a 401 `ApiError` without calling the backend. Callers must sit inside `<Suspense>` under Cache Components.
@@ -560,15 +564,20 @@ list (server-rendered per request) and the student's own review (browser, throug
 the student API proxy).
 
 **Public list** (specs 32–33):
-- `lib/reviews.ts` (server-only): `getReviews()` is the one way to read
-  `GET /reviews/`, with the `PublicReview` type and a Zod check. Public
-  mode but **not cached** (unlike `getSubjects()`): it's read on every
-  request, so a student's edit or delete and an approval in the Django admin
-  show on the next visit. `await connection()` marks it request-time (axios
-  isn't `fetch`, so Next can't detect it), keeping it out of the prerendered
-  HTML; React `cache()` shares one backend call per request. It throws
-  "Couldn't fetch reviews from API_BASE_URL. Is the backend running?" (the
-  `ApiError` as `cause`) on any failure. The build doesn't fetch reviews.
+- `lib/reviews.ts` (server-only): `getReviewsPage(page)` is the one way to
+  read `GET /reviews/` (`params: { page }`), with the `PublicReview` and
+  `ReviewsPage` types and a Zod check of the envelope. Public mode but **not
+  cached** (unlike `getSubjects()`): it's read on every request, so a
+  student's edit or delete and an approval in the Django admin show on the
+  next visit. `await connection()` marks it request-time (axios isn't
+  `fetch`, so Next can't detect it), keeping it out of the prerendered HTML;
+  React `cache()` shares one backend call per page per request. A 404 (page
+  past the last) resolves `null`; any other failure throws "Couldn't fetch
+  reviews from API_BASE_URL. Is the backend running?" (the `ApiError` as
+  `cause`). The build doesn't fetch reviews. Also `REVIEWS_PAGE_SIZE` (10,
+  the backend's, used only for "Page n of N" via `reviewsPageCount(count)`)
+  and `parseReviewsPageParam()` (absent → 1; anything but a whole number from
+  1 → `null`).
 - An empty list is valid (no reviews approved yet), unlike subjects.
 - Callers render it inside `<Suspense>` (Cache Components): `/` with
   `fallback={null}` (the section is hidden when empty), `/reviews` with
@@ -579,10 +588,11 @@ the student API proxy).
   `ReviewsErrorBoundary` wraps only the reviews section on the home page, so
   the rest stays up; with no cache, a backend outage shows the panel on every
   visit until it's back.
-- `ReviewList` (`app/reviews/review-list.tsx`, server) renders `ReviewCard`s
-  (`review-card.tsx`, see Design › Reviews), shared by `/reviews` (all, one
-  column at prose width, `h2` per card) and the home page (`limit={3}`, the
-  newest, `headingLevel="h3"`, `layout="grid"`: 3 columns from `lg`). Each
+- `ReviewList` (`app/reviews/review-list.tsx`, server, presentational: it
+  takes `reviews` from the caller) renders `ReviewCard`s (`review-card.tsx`,
+  see Design › Reviews), shared by `/reviews` (one page, one column at prose
+  width, `h2` per card) and the home page (page 1's newest three,
+  `headingLevel="h3"`, `layout="grid"`: 3 columns from `lg`). Each
   card's heading ("Review by <reviewer_name>") is visually hidden, so the
   visible order stays stars, comment, byline. Stars are `StarRating`
   (`app/reviews/star-rating.tsx`, no `server-only`, reused by spec 34). The
@@ -599,9 +609,18 @@ the student API proxy).
   UTC ("November 2026"): month precision makes the zone irrelevant.
   Comments render as plain text, never HTML or Markdown. No average rating
   or review count is computed or shown.
-- `/reviews` (`app/reviews/page.tsx`) reads no cookies (static header,
-  per-request list), with
-  `publicPageMetadata()` and a "Write a review" link to `/review/new` (the
+- `/reviews` (`app/reviews/page.tsx`) is paginated: `?page=N`, page 1 is
+  plain `/reviews` (`reviewsPageHref()`). It reads no cookies (static
+  header, per-request list); `searchParams` are read inside the `<Suspense>`
+  child. An invalid `?page=` or one past the last page → `notFound()` (it
+  passes through `ReviewsErrorBoundary`). `ReviewPagination`
+  (`review-pagination.tsx`): a `nav` "Review pages" at prose width with
+  outline "Previous" and "Next" links (44px, chevrons, `rel` prev/next,
+  each only when the envelope's `previous`/`next` is set) around "Page n of
+  N" (tabular figures), hidden when there's one page; links scroll to the
+  top. `generateMetadata` reads `searchParams`: "Reviews" or "Reviews, page
+  N" and a canonical per page through `publicPageMetadata()`. A "Write a
+  review" link goes to `/review/new` (the
   proxy sends guests to `/login?next=/review/new`, as with booking links).
   The header nav lists "Reviews" after "Subjects" in both branches, and the
   footer links it.
