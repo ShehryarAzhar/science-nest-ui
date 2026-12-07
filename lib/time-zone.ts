@@ -118,6 +118,42 @@ export function parseStartsAt(value: string): Date {
   return date;
 }
 
+// Any UTC instant, not only full hours: review timestamps (created_at,
+// updated_at). parseStartsAt stays the strict one for bookings
+export function parseUtcInstant(value: string): Date {
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:Z|\+00:00)$/.exec(
+      value,
+    );
+  if (!match) {
+    throw new TimeValueError(`"${value}" is not an ISO 8601 UTC date and time.`);
+  }
+  const [, year, month, day, hour, minute, second = "00", fraction = "0"] =
+    match;
+  const ms = Date.UTC(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    Number(hour),
+    Number(minute),
+    Number(second),
+    Number(fraction.slice(0, 3).padEnd(3, "0")),
+  );
+  const date = new Date(ms);
+  // Date.UTC rolls 2026-02-30 over to March and 25:00 into the next day
+  if (
+    date.getUTCFullYear() !== Number(year) ||
+    date.getUTCMonth() !== Number(month) - 1 ||
+    date.getUTCDate() !== Number(day) ||
+    date.getUTCHours() !== Number(hour) ||
+    date.getUTCMinutes() !== Number(minute) ||
+    date.getUTCSeconds() !== Number(second)
+  ) {
+    throw new TimeValueError(`"${value}" is not a valid date and time.`);
+  }
+  return date;
+}
+
 // "2026-11-03T14:00:00Z", the format sent as starts_at
 export function formatStartsAt(date: Date): string {
   return date.toISOString().replace(/\.\d{3}Z$/, "Z");

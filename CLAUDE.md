@@ -19,12 +19,12 @@ When finishing a task, verify only by running `npx tsc --noEmit`, `npm run lint`
 
 ## Next.js version caveat
 
-This is Next.js 16.4 with React 19.3 — APIs differ from older versions. Before writing framework code, check the bundled docs in `node_modules/next/dist/docs/` (`01-app/`, `03-architecture/`, …). Notable differences already in use here:
+This is Next.js 16.5 with React 19.3 — APIs differ from older versions. Before writing framework code, check the bundled docs in `node_modules/next/dist/docs/` (`01-app/`, `03-architecture/`, …). Notable differences already in use here:
 
 - **`proxy.ts`** (root) replaces `middleware.ts`; it exports a `proxy(request)` function.
 - `cookies()` from `next/headers` is async (`await cookies()`).
 - Global route-typed helpers like `LayoutProps<"/">` are used instead of hand-written prop types.
-- `next.config.ts` enables `cacheComponents`, `partialPrefetching`, and `experimental.agentFeedback`. With Cache Components on, dynamic data access (cookies, uncached fetches) must sit inside `<Suspense>` or be explicitly cached — read the caching docs before adding data fetching.
+- `next.config.ts` enables `cacheComponents`, `partialPrefetching`, `experimental.agentFeedback` and `experimental.agentUpgrade: "security"`. With Cache Components on, dynamic data access (cookies, uncached fetches) must sit inside `<Suspense>` or be explicitly cached — read the caching docs before adding data fetching.
 
 ## About the app
 
@@ -641,7 +641,7 @@ the student API proxy).
 
 - Weekly slots (`day` + `"HH:00:00"`) follow the next-occurrence rule (see Backend API). `weeklySlotGrid()` lists all 168 UTC slots with local labels; pickers and the schedule build on it and on `trialSlotList()` (future full UTC hours grouped by local date), never on local input, so half-hour zones like `Asia/Kolkata` still get every slot.
 - Local → UTC (`localToWeeklySlot()`, `localToStartsAt()`) returns a result with `kind`: `ok`, `ambiguous` (autumn clock change), `nonexistent` (spring gap, or no full UTC hour), and for trials `not-full-hour`. Nothing is silently shifted.
-- Parsers (`parseWeekday`, `parseUtcTime`, `parseStartsAt`) throw `TimeValueError` on bad backend values. Never show `day_display`: it's the UTC weekday.
+- Parsers (`parseWeekday`, `parseUtcTime`, `parseStartsAt`) throw `TimeValueError` on bad backend values. `parseStartsAt` accepts full hours only; `parseUtcInstant` accepts any UTC instant, for review timestamps (`created_at`, `updated_at`, spec 32). Never show `day_display`: it's the UTC weekday.
 - The server doesn't know the student's zone, so local times render only in Client Components after mount (see `node_modules/next/dist/docs/01-app/02-guides/preventing-flash-before-hydration.md`). `weeklyTimeZoneNote()` builds the zone note for specs 21 and 23 (the daylight-saving sentence only when `observesDaylightSaving()` is true). `formatUtcOffset()` ("GMT+1") labels two weekly slots that share a local time in a clock-change week; `formatWeekday()` takes `"short"` for compact day labels. `formatLocalDate()` formats a local calendar date ("Thu 29 Oct", "Thursday 29 October") for the trial picker.
 
 ### Auth flow (JWT in httpOnly cookies)
@@ -774,7 +774,7 @@ as part of the spec.
 | 29 | edit-trial-lesson | Edit page for the trial lesson: prefill, keep its own slot selectable, save with PATCH | 09, 28 | Implemented |
 | 30 | cancel-trial-lesson | Cancel action with confirmation: `DELETE /trial-lessons/{id}/`, then invalidate schedule and availability | 09, 21 | Implemented |
 | 31 | trial-lesson-locked-state | Locked display for a past or completed trial lesson: a "Completed", "Started" or "Past" badge and status line on the Free trial card (no Edit or Cancel), the card on the edit page's locked state, and a frontend lock notice (not the backend's message) when an edit or cancel is refused with a 403 | 09, 29, 30 | Implemented |
-| 32 | reviews-data | Review data plumbing, no pages: `lib/reviews.ts` (`getReviews()`, cached, public), `lib/my-review.ts` (`myReviewQueryOptions()`, 404 → `null`), the `reviews` and `reviews/me` paths in the student API proxy, and `/review` added to the proxy's student routes | 03, 05, 07, 09, 15 | Planned |
+| 32 | reviews-data | Review data plumbing, no pages: `lib/reviews.ts` (`getReviews()`, cached, public), `lib/my-review.ts` (`myReviewQueryOptions()`, 404 → `null`), the `reviews` and `reviews/me` paths in the student API proxy, and `/review` added to the proxy's student routes | 03, 05, 07, 09, 15 | Implemented |
 | 33 | public-reviews | Public `/reviews` page and the home page's latest-reviews section (`ReviewList`, `ReviewCard`, `ReviewsErrorBoundary`), "Reviews" in the header nav and footer, `/reviews` in the sitemap and `publicPageMetadata()`, `/review/` disallowed in robots | 18, 19, 32 | Planned |
 | 34 | write-review | `/review/new` with `ReviewForm` (star rating + comment), `POST /reviews/`, the existing-review state, and the dashboard's `OwnReviewCard` (empty state with "Write a review", or the review with its approval status) | 04, 21, 32 | Planned |
 | 35 | edit-review | `/review/edit`: prefill from `/reviews/me/`, save with PATCH, the "no review yet" state, and the card's Edit link | 34 | Planned |

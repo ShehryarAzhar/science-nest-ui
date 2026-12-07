@@ -26,7 +26,15 @@ function allowedMethods(segments: string[]): Method[] | null {
     if (COLLECTIONS.includes(first)) {
       return ["GET", "POST"];
     }
+    // The public review list is read on the server, so only POST
+    if (first === "reviews") {
+      return ["POST"];
+    }
     return null;
+  }
+  // The student's own review: "me" is a literal segment, not an id
+  if (first === "reviews" && id === "me") {
+    return ["GET", "PATCH", "DELETE"];
   }
   // Edits use PATCH only
   if (COLLECTIONS.includes(first) && ID.test(id)) {
