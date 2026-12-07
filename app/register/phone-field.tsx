@@ -3,13 +3,14 @@
 import {
   createContext,
   use,
+  useEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type ChangeEvent,
   type ComponentProps,
 } from "react"
-import { Controller, type Control } from "react-hook-form"
+import { Controller, useController, type Control } from "react-hook-form"
 import { getTimezone } from "countries-and-timezones"
 import { parsePhoneNumberFromString } from "libphonenumber-js/max"
 import PhoneInput, {
@@ -163,6 +164,21 @@ export function PhoneField({
     guessCountry,
     () => undefined,
   )
+  const { field: countryField } = useController({
+    control,
+    name: "phone_country",
+  })
+  // Whether the library has reported a country yet. It reports one on mount
+  // only when it differs from `defaultCountry`, so on a client-side
+  // navigation (the guess is ready at the first render) the guessed country
+  // is shown but never reported, and the form would think none is selected
+  const countryReported = useRef(false)
+  const setCountry = countryField.onChange
+  useEffect(() => {
+    if (guessedCountry && !countryReported.current) {
+      setCountry(guessedCountry)
+    }
+  }, [guessedCountry, setCountry])
   const anchorRef = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState("")
   const error = countryError ?? numberError
@@ -173,83 +189,78 @@ export function PhoneField({
       <FieldLabel htmlFor={NUMBER_ID}>Phone number</FieldLabel>
       <Controller
         control={control}
-        name="phone_country"
-        render={({ field: countryField }) => (
-          <Controller
-            control={control}
-            name="phone_number"
-            render={({ field }) => (
-              <DraftContext
-                value={{
-                  noCountry: !countryField.value,
-                  draft,
-                  // The draft is the form value too, so validation can ask
-                  // for a country
-                  onDraftChange: (next) => {
-                    setDraft(next)
-                    if (next !== "" || draft !== "") {
-                      field.onChange(next)
-                    }
-                  },
-                }}
-              >
-                <PhoneInput
-                  ref={field.ref}
-                  // The library only takes E.164; a draft isn't
-                  value={field.value.startsWith("+") ? field.value : undefined}
-                  onChange={(value) => field.onChange(value ?? "")}
-                  onBlur={field.onBlur}
-                  // Always the same value after mount: the library applies a
-                  // default only while no country is picked and the field is
-                  // empty. Tying it to the selected country made it flip
-                  // back to undefined, which the library treats as a new
-                  // default and resets the country, looping forever
-                  defaultCountry={guessedCountry}
-                  onCountryChange={(country?: Country) => {
-                    countryField.onChange(country)
-                    // Choosing a country turns the drafted local digits into
-                    // that country's number
-                    if (country && draft) {
-                      const number =
-                        parsePhoneNumberFromString(draft, country)?.number ??
-                        `+${getCountryCallingCode(country)}${draft.replace(/\D/g, "")}`
-                      setDraft("")
-                      field.onChange(number)
-                    }
-                  }}
-                  flags={flags}
-                  countrySelectComponent={CountryCombobox}
-                  countrySelectProps={
-                    {
-                      triggerRef: countryField.ref,
-                      anchorRef,
-                      numberInputId: NUMBER_ID,
-                      invalid: !!countryError,
-                      describedBy: countryError ? ERROR_ID : undefined,
-                    } satisfies CountrySelectExtraProps
-                  }
-                  inputComponent={NumberInput}
-                  // The basic input: its plain change handling is what lets
-                  // NumberInput swap in the draft safely
-                  smartCaret={false}
-                  id={NUMBER_ID}
-                  autoComplete="tel"
-                  aria-invalid={!!numberError}
-                  // The hint first, then the error when there is one
-                  aria-describedby={
-                    numberError ? `${HINT_ID} ${ERROR_ID}` : HINT_ID
-                  }
-                  containerComponentProps={{ ref: anchorRef }}
-                  className={cn(
-                    "flex h-11 w-full items-stretch overflow-hidden rounded-md border border-input bg-card transition-[color,box-shadow]",
-                    "has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50",
-                    invalid &&
-                      "border-destructive ring-3 ring-destructive/20 dark:border-destructive/50 dark:ring-destructive/40",
-                  )}
-                />
-              </DraftContext>
-            )}
-          />
+        name="phone_number"
+        render={({ field }) => (
+          <DraftContext
+            value={{
+              noCountry: !countryField.value,
+              draft,
+              // The draft is the form value too, so validation can ask
+              // for a country
+              onDraftChange: (next) => {
+                setDraft(next)
+                if (next !== "" || draft !== "") {
+                  field.onChange(next)
+                }
+              },
+            }}
+          >
+            <PhoneInput
+              ref={field.ref}
+              // The library only takes E.164; a draft isn't
+              value={field.value.startsWith("+") ? field.value : undefined}
+              onChange={(value) => field.onChange(value ?? "")}
+              onBlur={field.onBlur}
+              // Always the same value after mount: the library applies a
+              // default only while no country is picked and the field is
+              // empty. Tying it to the selected country made it flip
+              // back to undefined, which the library treats as a new
+              // default and resets the country, looping forever
+              defaultCountry={guessedCountry}
+              onCountryChange={(country?: Country) => {
+                countryReported.current = true
+                countryField.onChange(country)
+                // Choosing a country turns the drafted local digits into
+                // that country's number
+                if (country && draft) {
+                  const number =
+                    parsePhoneNumberFromString(draft, country)?.number ??
+                    `+${getCountryCallingCode(country)}${draft.replace(/\D/g, "")}`
+                  setDraft("")
+                  field.onChange(number)
+                }
+              }}
+              flags={flags}
+              countrySelectComponent={CountryCombobox}
+              countrySelectProps={
+                {
+                  triggerRef: countryField.ref,
+                  anchorRef,
+                  numberInputId: NUMBER_ID,
+                  invalid: !!countryError,
+                  describedBy: countryError ? ERROR_ID : undefined,
+                } satisfies CountrySelectExtraProps
+              }
+              inputComponent={NumberInput}
+              // The basic input: its plain change handling is what lets
+              // NumberInput swap in the draft safely
+              smartCaret={false}
+              id={NUMBER_ID}
+              autoComplete="tel"
+              aria-invalid={!!numberError}
+              // The hint first, then the error when there is one
+              aria-describedby={
+                numberError ? `${HINT_ID} ${ERROR_ID}` : HINT_ID
+              }
+              containerComponentProps={{ ref: anchorRef }}
+              className={cn(
+                "flex h-11 w-full items-stretch overflow-hidden rounded-md border border-input bg-card transition-[color,box-shadow]",
+                "has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50",
+                invalid &&
+                  "border-destructive ring-3 ring-destructive/20 dark:border-destructive/50 dark:ring-destructive/40",
+              )}
+            />
+          </DraftContext>
         )}
       />
       {/* Class links arrive on WhatsApp (see CLAUDE.md › About the app) */}
