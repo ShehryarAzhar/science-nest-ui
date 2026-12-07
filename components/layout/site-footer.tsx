@@ -42,6 +42,12 @@ export function SiteFooter() {
           >
             Subjects
           </Link>
+          <Link
+            href="/reviews"
+            className="inline-flex min-h-11 items-center text-primary underline-offset-6 hover:underline md:min-h-0"
+          >
+            Reviews
+          </Link>
           <p>© Science Nest</p>
         </div>
       </div>

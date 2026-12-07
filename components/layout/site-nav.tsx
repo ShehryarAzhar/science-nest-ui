@@ -19,12 +19,14 @@ type NavLink = { href: string; label: string; primary?: boolean }
 
 const GUEST_LINKS: NavLink[] = [
   { href: "/subjects", label: "Subjects" },
+  { href: "/reviews", label: "Reviews" },
   { href: "/login", label: "Log in" },
   { href: "/register", label: "Register", primary: true },
 ]
 
 const STUDENT_LINKS: NavLink[] = [
   { href: "/subjects", label: "Subjects" },
+  { href: "/reviews", label: "Reviews" },
   { href: "/dashboard", label: "Dashboard" },
   { href: "/account", label: "Account" },
 ]
