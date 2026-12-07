@@ -3,7 +3,13 @@
 import type { ReactNode } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
-import { CheckIcon, ClockIcon, CloudOffIcon, PencilIcon } from "lucide-react"
+import {
+  CheckIcon,
+  ClockIcon,
+  CloudOffIcon,
+  PencilIcon,
+  Trash2Icon,
+} from "lucide-react"
 
 import { StarRating } from "@/app/reviews/star-rating"
 import { SubjectsPanel } from "@/app/subjects/subjects-panel"
@@ -12,10 +18,11 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { myReviewQueryOptions, type MyReview } from "@/lib/my-review"
 import { isNoStudentProfileError } from "@/lib/student-access"
 import { cn } from "@/lib/utils"
+import { useDeleteReviewDialog } from "./delete-review-dialog"
 
 // The student's own review (spec 34): on the dashboard under the schedule,
 // and on /review/new when they already have one. On the dashboard its
-// `actions` hold the Edit link (spec 35); Delete arrives in spec 36
+// `actions` hold the Edit link (spec 35) and Delete (spec 36)
 
 // Approval status. Never warning: waiting for approval isn't a problem
 export function ReviewStatusBadge({ approved }: { approved: boolean }) {
@@ -71,9 +78,37 @@ function EditReviewLink() {
   )
 }
 
+// The card's Delete control (spec 36), beside Edit and styled like the day
+// list's Delete; opens the card's confirm dialog
+function DeleteReviewButton({
+  onDelete,
+}: {
+  onDelete: (opener: HTMLElement) => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label="Delete your review"
+      onClick={(event) => onDelete(event.currentTarget)}
+      className="-ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 font-semibold text-destructive outline-none hover:underline focus-visible:ring-3 focus-visible:ring-destructive/40"
+    >
+      <Trash2Icon aria-hidden className="size-4" />
+      Delete
+    </button>
+  )
+}
+
 // Read separately from the schedule, so a failure here never hides it
 export function OwnReviewCard({ className }: { className?: string }) {
   const query = useQuery(myReviewQueryOptions())
+
+  // The delete dialog (spec 36) lives here, not in ScheduleView: the card
+  // also renders under the schedule's error panel. Once the review is gone,
+  // focus goes to the card's heading
+  const deleteDialog = useDeleteReviewDialog(query.data, () =>
+    document.getElementById("own-review-heading"),
+  )
 
   // The schedule's own 403 already replaces the page for admin accounts
   if (query.isError && isNoStudentProfileError(query.error)) return null
@@ -81,8 +116,19 @@ export function OwnReviewCard({ className }: { className?: string }) {
   let body: ReactNode
   if (query.data) {
     // A refetch that fails keeps the review already shown
+    const review = query.data
     body = (
-      <OwnReviewDetails review={query.data} actions={<EditReviewLink />} />
+      <OwnReviewDetails
+        review={review}
+        actions={
+          <>
+            <EditReviewLink />
+            <DeleteReviewButton
+              onDelete={(element) => deleteDialog.openDialog(review, element)}
+            />
+          </>
+        }
+      />
     )
   } else if (query.data === null) {
     body = (
@@ -140,6 +186,9 @@ export function OwnReviewCard({ className }: { className?: string }) {
         Your review
       </h2>
       <div className="mt-4 max-w-3xl">{body}</div>
+      {/* Outside the branches, so it outlives the switch to the empty state
+          while it fades */}
+      {deleteDialog.dialog}
     </section>
   )
 }

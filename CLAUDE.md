@@ -611,7 +611,10 @@ the student API proxy).
     `OwnReviewDetails`, "Go to dashboard" and an outline "Edit review" link
     to `/review/edit` (spec 35, a page action beside "Go to dashboard", not
     inside the card), not an error (the public "Write a review" link can't
-    know). Other failures: the `SubjectsPanel` with Try again
+    know), plus a `destructive-soft` "Delete review" button after it (spec
+    36) that opens the same dialog as the dashboard; after a delete the
+    page shows the empty form and focus goes to its first star. Other
+    failures: the `SubjectsPanel` with Try again
     (`ReviewLoading` and `ReviewLoadError` in `app/review/review-states.tsx`,
     shared by both routes). A `submitted` flag, set by
     the form's `onSubmitted` before the cache write and cleared in a
@@ -666,13 +669,24 @@ the student API proxy).
   dashboard the slot holds a 44px "Edit" link to `/review/edit` named "Edit
   your review" (spec 35); spec 36 adds a 44px "Delete" named "Delete your
   review" beside it.
-- Delete (spec 36), dashboard only: `DeleteReviewDialog`, built like
-  `DeleteClassDialog` ("Delete your review?", "Keep review" with initial
-  focus, a solid destructive "Delete review" / "Deleting…", no closing while
-  pending). `DELETE /api/student/reviews/me`. Success or a 404 (an info
-  toast "This review was already deleted.") sets `myReviewQueryKey` to
-  `null`, then "Review deleted."; focus returns to the card's heading. Other
-  errors stay in the dialog (`role="alert"`).
+- Delete (spec 36), on the dashboard card and `/review/new`'s
+  existing-review state (not `/review/edit`): `DeleteReviewDialog`
+  (`app/dashboard/delete-review-dialog.tsx`), built like `DeleteClassDialog`.
+  `useDeleteReviewDialog(review, fallbackFocus)` in the same file holds its
+  state; `OwnReviewCard` (not `ScheduleView`: the card also renders under
+  the schedule's error panel) and `WriteReview` each call it. "Delete your review?", the review with
+  the card's eosin rule (stars and the comment clamped to 3 lines), "Keep
+  review" with initial focus, a solid destructive "Delete review" /
+  "Deleting…", a ref guard against double clicks, no closing while pending.
+  `DELETE /api/student/reviews/me`. Success or a 404 cancels any in-flight
+  `myReviewQueryKey` fetch and sets it to `null` (nothing else is
+  invalidated), then "Review deleted." or, for a 404, only the info toast
+  "This review was already deleted.". Focus returns to the opener when the
+  dialog is dismissed, or once the review is gone to the card's heading
+  (dashboard) or the form's first star (`/review/new`).
+  Other errors stay in the dialog (`role="alert"`); a 401 keeps it pending
+  until the session-expired redirect. A refetch that drops the review closes
+  the dialog.
 - Nothing on the student side touches the public list's cache: it holds
   approved reviews only, and approval happens in the admin.
 
@@ -819,4 +833,4 @@ as part of the spec.
 | 33 | public-reviews | Public `/reviews` page and the home page's latest-reviews section (`ReviewList`, `ReviewCard`, `ReviewsErrorBoundary`), "Reviews" in the header nav and footer, `/reviews` in the sitemap and `publicPageMetadata()`, `/review/` disallowed in robots | 18, 19, 32 | Implemented |
 | 34 | write-review | `/review/new` with `ReviewForm` (star rating + comment), `POST /reviews/`, the existing-review state, and the dashboard's `OwnReviewCard` (empty state with "Write a review", or the review with its approval status) | 04, 21, 32 | Implemented |
 | 35 | edit-review | `/review/edit`: prefill from `/reviews/me/`, save with PATCH, the "no review yet" state, and the card's Edit link | 34 | Implemented |
-| 36 | delete-review | Delete from the dashboard's `OwnReviewCard` with a confirmation dialog: `DELETE /reviews/me/`, then clear the cached review | 34 | Planned |
+| 36 | delete-review | Delete from the dashboard's `OwnReviewCard` and `/review/new`'s existing-review state with a confirmation dialog: `DELETE /reviews/me/`, then clear the cached review | 34 | Implemented |
