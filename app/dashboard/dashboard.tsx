@@ -11,9 +11,14 @@ import { Button } from "@/components/ui/button"
 import { scheduleQueryOptions } from "@/lib/schedule"
 import { getBrowserTimeZone } from "@/lib/time-zone"
 import { DashboardShell } from "./dashboard-shell"
+import { OwnReviewCard } from "./own-review-card"
 import { ScheduleView } from "./schedule-view"
 
 const subscribe = () => () => {}
+
+// The student's review (spec 34) sits under the schedule, or under its error
+// panel: it loads on its own, so neither hides the other
+const reviewClass = "mt-8 md:mt-10"
 
 // Static on purpose: CLAUDE.md › Design › Motion allows no pulse
 function DashboardLoading() {
@@ -42,6 +47,7 @@ export function Dashboard() {
     return (
       <DashboardShell>
         <ScheduleView schedule={query.data} timeZone={timeZone} />
+        <OwnReviewCard className={reviewClass} />
       </DashboardShell>
     )
   }
@@ -70,6 +76,7 @@ export function Dashboard() {
             Try again
           </Button>
         </div>
+        <OwnReviewCard className={reviewClass} />
       </DashboardShell>
     )
   }

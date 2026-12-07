@@ -72,4 +72,22 @@ function RadioCard<Value>({
   )
 }
 
-export { RadioGroup, RadioGroupItem, RadioCard }
+// A bare 44px radio for an icon, such as one star of a rating (spec 34).
+// The caller draws the checked state inside it and gives it an aria-label
+function RadioStar<Value>({
+  className,
+  ...props
+}: RadioPrimitive.Root.Props<Value>) {
+  return (
+    <RadioPrimitive.Root
+      data-slot="radio-star"
+      className={cn(
+        "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 data-disabled:cursor-not-allowed data-disabled:opacity-50",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+export { RadioGroup, RadioGroupItem, RadioCard, RadioStar }

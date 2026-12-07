@@ -602,19 +602,28 @@ the student API proxy).
   `myReviewQueryKey` (`["review", "me"]`), `myReviewQueryOptions()` and the
   Zod-checked `MyReview` type. The query resolves `null` on a 404 (no review
   yet), never an error; other failures throw as usual.
-- Routes, both static shells like `/trial-lesson/new`, watched by
-  `BookingShell`-style access handling (403 → `studentAccessFallback()`):
-  - `/review/new` (spec 34): no review → `ReviewForm`; one already →
-    show it (`OwnReviewCard`) with "Edit review" and "Go to dashboard", not
-    an error (the public "Write a review" link can't know).
+- Routes, both static shells like `/trial-lesson/new`, framed by
+  `ReviewShell` (`app/review/review-shell.tsx`: `BookingFrame` plus the
+  own-review query, whose 403 → `studentAccessFallback()` replaces the page;
+  unlike `BookingShell` it reads no availability):
+  - `/review/new` (spec 34, `app/review/new/write-review.tsx`): no review →
+    `ReviewForm`; one already → "You've already written a review." with
+    `OwnReviewDetails` and "Go to dashboard" (spec 35 adds "Edit review"),
+    not an error (the public "Write a review" link can't know). Other
+    failures: the `SubjectsPanel` with Try again. A `submitted` flag, set by
+    the form's `onSubmitted` before the cache write and cleared in a
+    `useLayoutEffect` cleanup, keeps the form ("Submitting…") through the
+    navigation instead of flashing the existing-review state.
   - `/review/edit` (spec 35, no id in the URL, like the backend's `me`):
     the form prefilled; no review → "You haven't written a review yet." with
     a link to `/review/new`.
 - `ReviewForm` (`app/review/review-form.tsx`, shared by both,
   react-hook-form + `reviewFormSchema` in `app/review/schema.ts`, field names
   as the backend's so `applyServerErrors()` needs no rename): a star
-  `RadioGroup` (five radios named "1 star" … "5 stars", arrow keys move and
-  select, as a native radio group) and a comment `Textarea` with a live
+  `RadioGroup` (`StarRatingInput`, `app/review/star-rating-input.tsx`: five
+  44px `RadioStar`s from `components/ui/radio-group.tsx` named "1 star" …
+  "5 stars", arrow keys move and select, as a native radio group, a visible
+  "n of 5", no hover preview) and a comment `Textarea` with a live
   "n / 1000" counter (counted after trimming, like the backend). A note above
   the submit button: "Your review appears publicly once the tutor approves
   it." (when editing: "Changes hide it until the tutor approves it again.").
@@ -622,8 +631,9 @@ the student API proxy).
   guard against double posts, the `<Activity>` reset in a `useLayoutEffect`
   cleanup as in spec 26.
 - Save: `POST /api/student/reviews` or `PATCH /api/student/reviews/me` with
-  both fields. On success the response, if it passes the Zod check, is
-  written into `myReviewQueryKey`; then "Review submitted." / "Review
+  both fields. On success the response, if it passes `myReviewSchema`
+  (exported from `lib/my-review.ts`), is written into `myReviewQueryKey`
+  (otherwise it's invalidated with `refetchType: "none"`); then "Review submitted." / "Review
   updated." and `/dashboard`. A 400 "You have already written a review."
   (`REVIEW_EXISTS_MESSAGE`, via `hasErrorMessage()`) refetches
   `myReviewQueryKey`, so `/review/new` switches to the existing-review state;
@@ -633,10 +643,15 @@ the student API proxy).
   (`app/dashboard/own-review-card.tsx`), under the schedule, reads
   `myReviewQueryOptions()` separately from the schedule, so a review failure
   shows its own inline panel with Try again and never hides the schedule.
-  No review → "Share how your lessons are going." and a "Write a review"
-  link; a review → stars, comment, the status badge (`approved`), "Edit"
-  (to `/review/edit`) and "Delete", both 44px and named "Edit your review" /
-  "Delete your review".
+  It's a section with a focusable `h2#own-review-heading` "Your review",
+  rendered under the schedule and under the schedule's error panel (not
+  while the schedule loads); a review 403 renders nothing (the schedule's
+  403 already replaces the page). No review → "Share how your lessons are
+  going." and a "Write a review" link; a review → `OwnReviewDetails` (same
+  file, shared with `/review/new`: eosin left rule like the Free trial card,
+  `ReviewStatusBadge`, `StarRating`, the comment, an `actions` slot). Specs
+  35–36 add "Edit" (to `/review/edit`) and "Delete" there, both 44px and
+  named "Edit your review" / "Delete your review".
 - Delete (spec 36), dashboard only: `DeleteReviewDialog`, built like
   `DeleteClassDialog` ("Delete your review?", "Keep review" with initial
   focus, a solid destructive "Delete review" / "Deleting…", no closing while
@@ -713,7 +728,7 @@ Keep cookie options (names, `maxAge`, flags) consistent between these two files,
   desktop, the last Menu item after a separator on mobile). The logo is `components/brand/logo.tsx`
   (`height` in px drives the under-24px favicon mark, copied from
   `app/icon.svg`). Menus use `components/ui/dropdown-menu.tsx`, restyled to
-  the tokens; searchable pickers use `components/ui/combobox.tsx`, styled the same; confirm dialogs use `components/ui/dialog.tsx` (Base UI Dialog, not AlertDialog, which can't close on an outside click; trimmed, no corner close button; 16px radius, the one elevation, 180ms fade and scale; the backdrop is `foreground` at 20%, since Design has no scrim colour; specs 27 and 30); tabs use `components/ui/tabs.tsx` (trimmed, no shadows, the active tab marked by fill, weight and a primary rule); choices use `components/ui/radio-group.tsx` (Base UI, restyled: `RadioCard` is a whole card as one radio, checked = primary border, accent tint and a filled dot). Both fonts are defined once in `app/fonts.ts`.
+  the tokens; searchable pickers use `components/ui/combobox.tsx`, styled the same; confirm dialogs use `components/ui/dialog.tsx` (Base UI Dialog, not AlertDialog, which can't close on an outside click; trimmed, no corner close button; 16px radius, the one elevation, 180ms fade and scale; the backdrop is `foreground` at 20%, since Design has no scrim colour; specs 27 and 30); tabs use `components/ui/tabs.tsx` (trimmed, no shadows, the active tab marked by fill, weight and a primary rule); choices use `components/ui/radio-group.tsx` (Base UI, restyled: `RadioCard` is a whole card as one radio, checked = primary border, accent tint and a filled dot; `RadioStar` is a bare 44px radio for an icon, the review stars); multi-line text uses `components/ui/textarea.tsx` (styled like `Input`, resizable vertically). Both fonts are defined once in `app/fonts.ts`.
 - Route fallbacks (spec 11), app-level only: `app/not-found.tsx` (every
   unmatched URL and `notFound()`, title "Page not found"), `app/error.tsx`
   (Next 16 `retry()`, shows only the `digest` as a reference, never the
@@ -740,7 +755,7 @@ Keep cookie options (names, `maxAge`, flags) consistent between these two files,
 
 ### Installed but not yet wired up
 
-Zustand is a dependency intended for client state, with no stores yet. react-hook-form + zod (`@hookform/resolvers`) are wired up: the login form and its schema (`app/login/`) are the first, then the register form (`app/register/`), the weekly class form (`app/classes/`, booking and editing) and the trial lesson form (`app/trial-lesson/`), with backend errors mapped by `lib/form-errors.ts` (see Backend errors).
+Zustand is a dependency intended for client state, with no stores yet. react-hook-form + zod (`@hookform/resolvers`) are wired up: the login form and its schema (`app/login/`) are the first, then the register form (`app/register/`), the weekly class form (`app/classes/`, booking and editing) the trial lesson form (`app/trial-lesson/`) and the review form (`app/review/`), with backend errors mapped by `lib/form-errors.ts` (see Backend errors).
 
 Path alias: `@/*` → repo root.
 
@@ -788,6 +803,6 @@ as part of the spec.
 | 31 | trial-lesson-locked-state | Locked display for a past or completed trial lesson: a "Completed", "Started" or "Past" badge and status line on the Free trial card (no Edit or Cancel), the card on the edit page's locked state, and a frontend lock notice (not the backend's message) when an edit or cancel is refused with a 403 | 09, 29, 30 | Implemented |
 | 32 | reviews-data | Review data plumbing, no pages: `lib/reviews.ts` (`getReviews()`, cached, public), `lib/my-review.ts` (`myReviewQueryOptions()`, 404 → `null`), the `reviews` and `reviews/me` paths in the student API proxy, and `/review` added to the proxy's student routes | 03, 05, 07, 09, 15 | Implemented |
 | 33 | public-reviews | Public `/reviews` page and the home page's latest-reviews section (`ReviewList`, `ReviewCard`, `ReviewsErrorBoundary`), "Reviews" in the header nav and footer, `/reviews` in the sitemap and `publicPageMetadata()`, `/review/` disallowed in robots | 18, 19, 32 | Implemented |
-| 34 | write-review | `/review/new` with `ReviewForm` (star rating + comment), `POST /reviews/`, the existing-review state, and the dashboard's `OwnReviewCard` (empty state with "Write a review", or the review with its approval status) | 04, 21, 32 | Planned |
+| 34 | write-review | `/review/new` with `ReviewForm` (star rating + comment), `POST /reviews/`, the existing-review state, and the dashboard's `OwnReviewCard` (empty state with "Write a review", or the review with its approval status) | 04, 21, 32 | Implemented |
 | 35 | edit-review | `/review/edit`: prefill from `/reviews/me/`, save with PATCH, the "no review yet" state, and the card's Edit link | 34 | Planned |
 | 36 | delete-review | Delete from the dashboard's `OwnReviewCard` with a confirmation dialog: `DELETE /reviews/me/`, then clear the cached review | 34 | Planned |

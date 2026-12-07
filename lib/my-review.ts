@@ -23,7 +23,9 @@ function isUtcInstant(value: string) {
   }
 }
 
-const myReviewSchema = z.object({
+// Also checks the body of a POST (spec 34) or PATCH before it's written into
+// the cache
+export const myReviewSchema = z.object({
   id: z.number(),
   rating: z.number().int().min(1).max(5),
   comment: z.string(),
