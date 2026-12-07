@@ -13,7 +13,12 @@ import {
 } from "@/app/register/schema"
 import { PasswordInput } from "@/components/password-input"
 import { Button } from "@/components/ui/button"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { applyServerErrors } from "@/lib/form-errors"
 
@@ -105,6 +110,7 @@ export function RegisterForm() {
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
+          description="Remember it: you'll use it to log in."
           error={errors.username?.message}
           registration={register("username")}
         />
@@ -182,26 +188,36 @@ export function RegisterForm() {
 function TextField({
   id,
   label,
+  description,
   error,
   registration,
   ...inputProps
 }: {
   id: string
   label: string
+  description?: string
   error?: string
   registration: UseFormRegisterReturn
 } & Omit<ComponentProps<"input">, "id">) {
   const errorId = `${id}-error`
+  const hintId = `${id}-hint`
+  // The hint first, then the error when there is one (as the phone field)
+  const describedBy =
+    [description && hintId, error && errorId].filter(Boolean).join(" ") ||
+    undefined
   return (
     <Field data-invalid={!!error} className="gap-2">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Input
         id={id}
         aria-invalid={!!error}
-        aria-describedby={error ? errorId : undefined}
+        aria-describedby={describedBy}
         {...inputProps}
         {...registration}
       />
+      {description && (
+        <FieldDescription id={hintId}>{description}</FieldDescription>
+      )}
       <FieldError id={errorId} className="whitespace-pre-line">
         {error}
       </FieldError>
