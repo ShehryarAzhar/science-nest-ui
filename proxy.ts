@@ -15,7 +15,15 @@ const ACCESS_COOKIE_OPTIONS = {
   maxAge: 270,
 } as const;
 
-const STUDENT_PREFIXES = ["/dashboard", "/account", "/classes", "/trial-lesson"];
+// "/review" (the student's own review) isn't the public "/reviews": prefixes
+// match whole segments
+const STUDENT_PREFIXES = [
+  "/dashboard",
+  "/account",
+  "/classes",
+  "/trial-lesson",
+  "/review",
+];
 const GUEST_ONLY_PREFIXES = ["/login", "/register"];
 
 // Whole segments only, so "/dashboards" isn't a student route
