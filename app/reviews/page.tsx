@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { routeActionClass } from "@/components/route-state";
 import { buttonVariants } from "@/components/ui/button";
 import { publicPageMetadata, REVIEWS_DESCRIPTION } from "@/lib/site-metadata";
 import { cn } from "@/lib/utils";
-import { ReviewList } from "./review-list";
+import { ReviewList, ReviewListLoading } from "./review-list";
 import { ReviewsErrorBoundary } from "./reviews-error-boundary";
 
 export const metadata: Metadata = publicPageMetadata({
@@ -14,7 +15,8 @@ export const metadata: Metadata = publicPageMetadata({
   path: "/reviews",
 });
 
-// Static: no cookies. "Write a review" is a plain link for everyone; the
+// No cookies. The header is static; the list is read per request (not
+// cached) and streams in. "Write a review" is a plain link for everyone; the
 // proxy sends guests to /login?next=/review/new
 export default function ReviewsPage() {
   return (
@@ -34,7 +36,9 @@ export default function ReviewsPage() {
       </header>
       <div className="mt-8 md:mt-10">
         <ReviewsErrorBoundary>
-          <ReviewList />
+          <Suspense fallback={<ReviewListLoading />}>
+            <ReviewList />
+          </Suspense>
         </ReviewsErrorBoundary>
       </div>
     </div>

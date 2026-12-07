@@ -1,16 +1,21 @@
 import "server-only";
 
-import { cacheLife } from "next/cache";
+import { connection } from "next/server";
+import { cache } from "react";
 import { z } from "zod";
 
 import { api } from "@/lib/api-client";
 import { parseUtcInstant } from "@/lib/time-zone";
 
 // The one way to read the public review list, GET /reviews/ (approved
-// reviews only, newest first). Public and cached like getSubjects(), so
-// pages using it prerender. On failure it throws, never returns an error
-// value that would be cached; callers catch it with a catchError boundary.
-// An empty list is valid (nothing approved yet) and never fails the build
+// reviews only, newest first). Not cached: it's read on every request, so a
+// student's edit or delete and an approval in the Django admin show on the
+// next visit. connection() marks it as request-time (axios isn't fetch, so
+// Next can't tell on its own), which keeps it out of the prerendered HTML;
+// callers render it inside <Suspense>. React cache() shares one backend call
+// per request (HomeReviews and its ReviewList both read it). On failure it
+// throws; callers catch it with a catchError boundary. An empty list is valid
+// (nothing approved yet)
 
 function isUtcInstant(value: string) {
   try {
@@ -31,9 +36,8 @@ const publicReviewSchema = z.object({
 
 export type PublicReview = z.infer<typeof publicReviewSchema>;
 
-export async function getReviews(): Promise<PublicReview[]> {
-  "use cache";
-  cacheLife("hours");
+export const getReviews = cache(async (): Promise<PublicReview[]> => {
+  await connection();
 
   try {
     const body = await api.get<unknown>("/reviews/", { auth: "public" });
@@ -44,4 +48,4 @@ export async function getReviews(): Promise<PublicReview[]> {
       { cause },
     );
   }
-}
+});

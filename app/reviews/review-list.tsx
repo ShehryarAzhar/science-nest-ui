@@ -5,10 +5,22 @@ import { SubjectsPanel } from "@/app/subjects/subjects-panel"
 import { cn } from "@/lib/utils"
 import { ReviewCard } from "./review-card"
 
+// While the list streams in. Static on purpose: Design › Motion allows no
+// pulse
+export function ReviewListLoading() {
+  return (
+    <div role="status">
+      <span className="sr-only">Loading reviews…</span>
+      <div aria-hidden className="h-64 max-w-[65ch] rounded-lg bg-muted" />
+    </div>
+  )
+}
+
 // Approved reviews, newest first (the backend's order, never re-sorted).
 // Shared by /reviews (all, a single readable column) and the home page (the
 // newest few, a grid). getReviews() throws on failure; the caller's
-// ReviewsErrorBoundary turns that into an inline panel at request time
+// ReviewsErrorBoundary turns that into an inline panel. Read per request, so
+// callers wrap it in <Suspense>
 export async function ReviewList({
   limit,
   headingLevel = "h2",

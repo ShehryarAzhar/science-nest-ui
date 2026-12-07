@@ -13,6 +13,7 @@ import {
   normalizeMutationError,
 } from "@/app/classes/booking-form-parts"
 import { ReviewStatusBadge } from "@/app/dashboard/own-review-card"
+import { refreshAfterReviewChange } from "@/app/review/actions"
 import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { toast } from "@/components/ui/sonner"
@@ -173,6 +174,10 @@ export function ReviewForm({
                 values.comment === base.comment,
             },
     }
+    // Drops the browser's back/forward copies of /reviews and the home page
+    // (their list is read per request). Awaited so it doesn't race the
+    // navigation; best effort, a failure never blocks the save
+    await refreshAfterReviewChange().catch(() => {})
     toast.success(editing ? "Review updated." : "Review submitted.")
     router.push("/dashboard")
   }

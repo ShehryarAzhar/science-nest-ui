@@ -556,21 +556,29 @@ Spec 31. A trial lesson is locked when `completed` or `starts_at` is at or befor
 ### Reviews
 
 Specs 32–36. The Backend API › Reviews contract, on two surfaces: the public
-list (static, server-rendered) and the student's own review (browser, through
+list (server-rendered per request) and the student's own review (browser, through
 the student API proxy).
 
 **Public list** (specs 32–33):
 - `lib/reviews.ts` (server-only): `getReviews()` is the one way to read
-  `GET /reviews/`, with the `PublicReview` type and a Zod check. Built like
-  `getSubjects()`: `"use cache"` + `cacheLife("hours")`, public mode, throws
+  `GET /reviews/`, with the `PublicReview` type and a Zod check. Public
+  mode but **not cached** (unlike `getSubjects()`): it's read on every
+  request, so a student's edit or delete and an approval in the Django admin
+  show on the next visit. `await connection()` marks it request-time (axios
+  isn't `fetch`, so Next can't detect it), keeping it out of the prerendered
+  HTML; React `cache()` shares one backend call per request. It throws
   "Couldn't fetch reviews from API_BASE_URL. Is the backend running?" (the
-  `ApiError` as `cause`) on any failure, never returns an error value. An
-  approved review can take up to the cache life to appear; that's accepted.
-- An empty list is valid (no reviews approved yet), unlike subjects: it
-  never fails the build.
-- Callers catch failures with a `catchError` boundary, never `try/catch`
-  (same reasons as Subjects data). `ReviewsErrorBoundary` wraps only the
-  reviews section on the home page, so the rest stays up.
+  `ApiError` as `cause`) on any failure. The build doesn't fetch reviews.
+- An empty list is valid (no reviews approved yet), unlike subjects.
+- Callers render it inside `<Suspense>` (Cache Components): `/` with
+  `fallback={null}` (the section is hidden when empty), `/reviews` with
+  `ReviewListLoading` (`review-list.tsx`, static, no pulse). The rest of
+  both pages stays prerendered; with `partialPrefetching` the list is a
+  dynamic hole fetched fresh on every navigation.
+- Failures are caught with a `catchError` boundary, never `try/catch`.
+  `ReviewsErrorBoundary` wraps only the reviews section on the home page, so
+  the rest stays up; with no cache, a backend outage shows the panel on every
+  visit until it's back.
 - `ReviewList` (`app/reviews/review-list.tsx`, server) renders `ReviewCard`s
   (`review-card.tsx`, see Design › Reviews), shared by `/reviews` (all, one
   column at prose width, `h2` per card) and the home page (`limit={3}`, the
@@ -588,10 +596,11 @@ the student API proxy).
   (heading kept, panel `h3`); on `/reviews` it wraps the list below the
   header.
 - `created_at` is shown as month and year only, formatted on the server in
-  UTC ("November 2026"): the page is static, and month precision makes the
-  zone irrelevant. Comments render as plain text, never HTML or Markdown.
-  No average rating or review count is computed or shown.
-- `/reviews` (`app/reviews/page.tsx`) is static (no cookies), with
+  UTC ("November 2026"): month precision makes the zone irrelevant.
+  Comments render as plain text, never HTML or Markdown. No average rating
+  or review count is computed or shown.
+- `/reviews` (`app/reviews/page.tsx`) reads no cookies (static header,
+  per-request list), with
   `publicPageMetadata()` and a "Write a review" link to `/review/new` (the
   proxy sends guests to `/login?next=/review/new`, as with booking links).
   The header nav lists "Reviews" after "Subjects" in both branches, and the
@@ -687,8 +696,12 @@ the student API proxy).
   Other errors stay in the dialog (`role="alert"`); a 401 keeps it pending
   until the session-expired redirect. A refetch that drops the review closes
   the dialog.
-- Nothing on the student side touches the public list's cache: it holds
-  approved reviews only, and approval happens in the admin.
+- The public list has no cache to invalidate. After a successful submit,
+  edit or delete, `ReviewForm` (awaited, before navigating) and
+  `DeleteReviewDialog` call the `refreshAfterReviewChange()` server action
+  (`app/review/actions.ts`, `refresh()` from `next/cache`, best effort), which
+  clears the browser's back/forward copies, so Back to `/reviews` or `/`
+  shows the current list.
 
 ### Time zones
 

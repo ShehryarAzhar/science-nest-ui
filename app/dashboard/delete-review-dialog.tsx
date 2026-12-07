@@ -3,6 +3,7 @@
 import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
+import { refreshAfterReviewChange } from "@/app/review/actions"
 import { StarRating } from "@/app/reviews/star-rating"
 import { Button } from "@/components/ui/button"
 import {
@@ -109,13 +110,14 @@ export function DeleteReviewDialog({
 
     // A focus refetch still in flight could write the old review back
     await queryClient.cancelQueries({ queryKey: myReviewQueryKey })
-    // The card switches to its empty state as the dialog closes. Nothing
-    // else holds the review: the public list shows approved reviews only and
-    // follows its own cache life
+    // The card switches to its empty state as the dialog closes
     queryClient.setQueryData<MyReview | null>(myReviewQueryKey, null)
     onClose()
     if (outcome === "deleted") toast.success("Review deleted.")
     else toast("This review was already deleted.")
+    // The public list is read per request; this also drops the browser's
+    // back/forward copies of /reviews and the home page. Best effort
+    void refreshAfterReviewChange().catch(() => {})
   }
 
   const error = mutation.error
