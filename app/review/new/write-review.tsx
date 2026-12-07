@@ -3,16 +3,15 @@
 import { useLayoutEffect, useState } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
-import { CloudOffIcon } from "lucide-react"
 
 import { OwnReviewDetails } from "@/app/dashboard/own-review-card"
-import { SubjectsPanel } from "@/app/subjects/subjects-panel"
 import { routeActionClass } from "@/components/route-state"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { myReviewQueryOptions, type MyReview } from "@/lib/my-review"
 import { isNoStudentProfileError } from "@/lib/student-access"
 import { cn } from "@/lib/utils"
 import { ReviewForm } from "../review-form"
+import { ReviewLoadError, ReviewLoading } from "../review-states"
 
 // Spec 34. One review per student, and the public "Write a review" link
 // can't know who has one, so the student's own review decides: the review
@@ -41,38 +40,21 @@ export function WriteReview() {
     if (isNoStudentProfileError(query.error)) return null
 
     return (
-      <div className="max-w-[65ch]">
-        <SubjectsPanel
-          role="alert"
-          icon={<CloudOffIcon aria-hidden className="size-5 shrink-0" />}
-          heading="Your review couldn't be loaded"
-        >
-          <p>Please try again in a moment.</p>
-        </SubjectsPanel>
-        <div className="mt-4">
-          <Button
-            onClick={() => void query.refetch()}
-            disabled={query.isFetching}
-            className={routeActionClass}
-          >
-            Try again
-          </Button>
-        </div>
-      </div>
+      <ReviewLoadError
+        onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
+      />
     )
   }
 
-  // Static on purpose: CLAUDE.md › Design › Motion allows no pulse
-  return (
-    <div role="status">
-      <span className="sr-only">Loading…</span>
-      <div aria-hidden className="h-96 max-w-[65ch] rounded-lg bg-muted" />
-    </div>
-  )
+  return <ReviewLoading />
 }
 
-// Not an error: the student is shown the review they already wrote. Its
-// Edit link arrives with spec 35
+const actionClass = cn(routeActionClass, "w-full sm:w-auto")
+
+// Not an error: the student is shown the review they already wrote, with a
+// way to edit it (spec 35). The Edit link sits with the page's actions, not
+// in the card, which stays free of the dashboard's actions
 function ExistingReview({ review }: { review: MyReview }) {
   return (
     <div className="flex max-w-[65ch] flex-col gap-6">
@@ -85,12 +67,15 @@ function ExistingReview({ review }: { review: MyReview }) {
 
       <OwnReviewDetails review={review} />
 
-      <div>
-        <Link
-          href="/dashboard"
-          className={cn(buttonVariants(), routeActionClass, "w-full sm:w-auto")}
-        >
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <Link href="/dashboard" className={cn(buttonVariants(), actionClass)}>
           Go to dashboard
+        </Link>
+        <Link
+          href="/review/edit"
+          className={cn(buttonVariants({ variant: "outline" }), actionClass)}
+        >
+          Edit review
         </Link>
       </div>
     </div>
