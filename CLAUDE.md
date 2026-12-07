@@ -381,11 +381,13 @@ Browser code never calls Django directly (it has no token). It calls `app/api/st
 - The one `try/catch` around `getSubjects()` is in that page's `generateMetadata` (falls back to the title "Subjects"): a throw there would show `app/error.tsx` instead of the inline panel. It's safe because the page body still throws into the boundary.
 - Shared with the list: `formatUsd()` (`lib/format-usd.ts`), `LevelBadges` and `FreeTrialNote` (`app/subjects/`).
 - Subject cards (`/subjects` and the home page) also list what each subject offers: fixed frontend labels per level code, not backend data, in `lib/subject-offerings.ts` (`subjectOfferings(levels)`: the union across the subject's levels, no duplicates, in this order; unknown codes add nothing). `o_level` and/or `a_level` → "Exam Preparation", "Past Papers", "Notes & Practice"; `all_levels` → "Exam Preparation", "Notes & Practice"; `university` → "Research Guidance", "Assignments Help". `SubjectOfferings` (`app/subjects/subject-offerings.tsx`) shows them as a plain list with primary check icons below the level badges, never as pills, so they aren't mistaken for levels.
-- The home page `/` (spec 18, `app/page.tsx`) is static (no cookies) and shows the same grid through `SubjectList` (`app/subjects/subject-list.tsx`, shared with `/subjects`) with `headingLevel="h3"`, inside `SubjectsErrorBoundary` around that section only, so the rest of the page stays up. Its booking links carry no `?subject=`. In the page content, the tutor's credentials appear once, in the hero (the site footer also lists them on every page).
+- The home page `/` (spec 18, `app/page.tsx`) reads no cookies and is prerendered, except its reviews section, which is read per request (see Reviews); it shows the same grid through `SubjectList` (`app/subjects/subject-list.tsx`, shared with `/subjects`) with `headingLevel="h3"`, inside `SubjectsErrorBoundary` around that section only, so the rest of the page stays up. Its booking links carry no `?subject=`. In the page content, the tutor's credentials appear once, in the hero (the site footer also lists them on every page).
 
 ### SEO metadata
 
-Spec 19. Public pages carry search and share metadata; everything is static.
+Spec 19. Public pages carry search and share metadata. It's all static except
+`/reviews`, whose `generateMetadata` reads `?page=` per request (title and
+canonical per page, see Reviews).
 
 - The root layout sets `metadataBase` from `SITE_URL` (`lib/env.ts`), so
   metadata URLs are relative paths. It also sets the title template,
@@ -861,7 +863,7 @@ as part of the spec.
 | 29 | edit-trial-lesson | Edit page for the trial lesson: prefill, keep its own slot selectable, save with PATCH | 09, 28 | Implemented |
 | 30 | cancel-trial-lesson | Cancel action with confirmation: `DELETE /trial-lessons/{id}/`, then invalidate schedule and availability | 09, 21 | Implemented |
 | 31 | trial-lesson-locked-state | Locked display for a past or completed trial lesson: a "Completed", "Started" or "Past" badge and status line on the Free trial card (no Edit or Cancel), the card on the edit page's locked state, and a frontend lock notice (not the backend's message) when an edit or cancel is refused with a 403 | 09, 29, 30 | Implemented |
-| 32 | reviews-data | Review data plumbing, no pages: `lib/reviews.ts` (`getReviews()`, cached, public), `lib/my-review.ts` (`myReviewQueryOptions()`, 404 → `null`), the `reviews` and `reviews/me` paths in the student API proxy, and `/review` added to the proxy's student routes | 03, 05, 07, 09, 15 | Implemented |
+| 32 | reviews-data | Review data plumbing, no pages: `lib/reviews.ts` (`getReviews()`, cached, public; since replaced by `getReviewsPage()`, uncached and paginated, see Architecture › Reviews), `lib/my-review.ts` (`myReviewQueryOptions()`, 404 → `null`), the `reviews` and `reviews/me` paths in the student API proxy, and `/review` added to the proxy's student routes | 03, 05, 07, 09, 15 | Implemented |
 | 33 | public-reviews | Public `/reviews` page and the home page's latest-reviews section (`ReviewList`, `ReviewCard`, `ReviewsErrorBoundary`), "Reviews" in the header nav and footer, `/reviews` in the sitemap and `publicPageMetadata()`, `/review/` disallowed in robots | 18, 19, 32 | Implemented |
 | 34 | write-review | `/review/new` with `ReviewForm` (star rating + comment), `POST /reviews/`, the existing-review state, and the dashboard's `OwnReviewCard` (empty state with "Write a review", or the review with its approval status) | 04, 21, 32 | Implemented |
 | 35 | edit-review | `/review/edit`: prefill from `/reviews/me/`, save with PATCH, the "no review yet" state, and the card's Edit link | 34 | Implemented |
