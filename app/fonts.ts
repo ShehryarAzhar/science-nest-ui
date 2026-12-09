@@ -12,4 +12,8 @@ export const atkinson = Atkinson_Hyperlegible_Next({
   subsets: ["latin"],
   weight: ["400", "600"],
   fallback: ["system-ui", "sans-serif"],
+  // Next's precalculated fallback metrics don't include this family, so it
+  // can't build a size-adjusted fallback and warns on every build. Opt out:
+  // the plain fallback stack above is what it used anyway
+  adjustFontFallback: false,
 });
